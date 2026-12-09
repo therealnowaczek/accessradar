@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({ call: vi.fn(), downloadCsv: vi.fn(), downloadMarkdown: vi.fn() }));
 
-vi.mock('../api', () => ({ call: m.call }));
+vi.mock('../api', () => ({ call: m.call, errorText: String }));
 vi.mock('./download', () => ({
   downloadCsv: m.downloadCsv,
   downloadMarkdown: m.downloadMarkdown,
@@ -105,5 +105,34 @@ describe('exportMatrix', () => {
     m.call.mockResolvedValue({ snapshot: null, data: null });
     await expect(exportMatrix('csv', null, {}, 'ARTEST')).rejects.toThrow('No snapshot to export');
     expect(m.downloadCsv).not.toHaveBeenCalled();
+  });
+
+  it('fails with the error, and downloads nothing, when the risk data cannot be loaded', async () => {
+    server([row('ARTEST', 'Ann')]);
+    const ok = m.call.getMockImplementation()!;
+    m.call.mockImplementation(async (key: string, payload: Record<string, unknown>) => {
+      if (key === 'getOverview') throw new Error('Overview unavailable');
+      return ok(key, payload);
+    });
+    await expect(exportMatrix('csv', 34, {}, 'ARTEST')).rejects.toThrow('Overview unavailable');
+    expect(m.downloadCsv).not.toHaveBeenCalled();
+  });
+
+  it('keeps the export and logs "[ui] logExport failed" when the audit-log write fails', async () => {
+    server([row('ARTEST', 'Ann')]);
+    const ok = m.call.getMockImplementation()!;
+    m.call.mockImplementation(async (key: string, payload: Record<string, unknown>) => {
+      if (key === 'logExport') throw new Error('audit down');
+      return ok(key, payload);
+    });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await exportMatrix('csv', 34, {}, 'ARTEST')).toBe(1);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(m.downloadCsv).toHaveBeenCalledTimes(1);
+    expect(err).toHaveBeenCalledWith(
+      expect.stringContaining('[ui] logExport failed'),
+      'Error: audit down',
+    );
+    err.mockRestore();
   });
 });

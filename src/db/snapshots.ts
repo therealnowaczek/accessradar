@@ -2,7 +2,7 @@ import { contentHash, factVersionHash, type FactKind, type StoredFact } from '..
 import { ENGINE_VERSION } from '../engine/resolve';
 import { mapLimit, singleFlight } from '../lib/budget';
 import { purgeNotices } from './notices';
-import { chunk, exec, limitClause, num, placeholders, q } from './sql';
+import { chunk, deleteBatched, exec, limitClause, num, placeholders, q } from './sql';
 
 export type SnapshotStatus = 'queued' | 'running' | 'complete' | 'partial' | 'failed';
 export const COMMITTED: SnapshotStatus[] = ['complete', 'partial'];
@@ -498,17 +498,30 @@ export async function applyRetention(
   );
   let facts = 0;
   if (!kept.length) return { snapshots: drop.length, facts, auditEvents, notices };
-  facts += await exec('DELETE FROM fact WHERE last_seen < ?', kept[0]);
+  // Every delete is batched (5000 rows, capped, with a time budget): lowering the retention can
+  // orphan about a million rows at once, and one statement for all of them runs past the 10 s DML
+  // limit. What a run leaves behind is found again by the next run (the predicates are idempotent).
+  const budgetMs = 15_000;
+  const started = Date.now();
+  const left = () => Math.max(0, budgetMs - (Date.now() - started));
+  facts += (
+    await deleteBatched('DELETE FROM fact WHERE last_seen < ?', [kept[0]], { budgetMs: left() })
+  ).rows;
   // Facts that lived only between two kept snapshots (inside a deleted gap) are orphaned too.
-  for (let i = 0; i + 1 < kept.length; i++) {
+  for (let i = 0; i + 1 < kept.length && left() > 0; i++) {
     if (kept[i + 1] - kept[i] <= 1) continue;
-    facts += await exec(
-      'DELETE FROM fact WHERE first_seen > ? AND last_seen < ?',
-      kept[i],
-      kept[i + 1],
-    );
+    facts += (
+      await deleteBatched(
+        'DELETE FROM fact WHERE first_seen > ? AND last_seen < ?',
+        [kept[i], kept[i + 1]],
+        { budgetMs: left() },
+      )
+    ).rows;
   }
-  for (const s of drop) await exec('DELETE FROM stage WHERE seq = ?', s);
+  for (const s of drop) {
+    if (left() <= 0) break;
+    await deleteBatched('DELETE FROM stage WHERE seq = ?', [s], { budgetMs: left() });
+  }
   if (facts) invalidateFactCache();
   return { snapshots: drop.length, facts, auditEvents, notices };
 }

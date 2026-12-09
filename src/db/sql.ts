@@ -56,3 +56,29 @@ export function limitClause(limit: number, max = 1000): string {
   const n = Math.max(1, Math.min(max, Math.floor(Number(limit)) || 1));
   return `LIMIT ${n}`;
 }
+
+/** Rows per DELETE in `deleteBatched`: one batch stays far inside the 10 s DML limit. */
+export const DELETE_BATCH = 5000;
+
+/**
+ * Runs `DELETE ... LIMIT n` until a batch comes back short, the batch cap is reached or the
+ * time budget is used up. `query` has no LIMIT: it is appended here. Returns the rows deleted and
+ * whether more may remain (the caller can leave them for the next run; every caller is idempotent).
+ */
+export async function deleteBatched(
+  query: string,
+  params: unknown[],
+  opts: { batch?: number; maxBatches?: number; budgetMs?: number } = {},
+): Promise<{ rows: number; more: boolean }> {
+  const batch = Math.max(1, Math.min(DELETE_BATCH, Math.floor(opts.batch ?? DELETE_BATCH)));
+  const maxBatches = opts.maxBatches ?? 100;
+  const deadline = Date.now() + (opts.budgetMs ?? 15_000);
+  let rows = 0;
+  for (let i = 0; i < maxBatches; i++) {
+    const n = await exec(`${query} LIMIT ${batch}`, ...params);
+    rows += n;
+    if (n < batch) return { rows, more: false };
+    if (Date.now() > deadline) return { rows, more: true };
+  }
+  return { rows, more: true };
+}

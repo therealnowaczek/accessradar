@@ -6,7 +6,7 @@ import type {
   ReviewItemDraft,
   ReviewScope,
 } from '../engine/review';
-import { chunk, exec, num, placeholders, q } from './sql';
+import { chunk, deleteBatched, exec, num, placeholders, q } from './sql';
 
 export type ReviewStatus = 'draft' | 'in_progress' | 'signed';
 
@@ -178,11 +178,16 @@ export async function listReviews(): Promise<
   Array<ReviewRow & { decided: number; flagged: number }>
 > {
   const rows = await q<any>(`SELECT ${REVIEW_COLS} FROM review ORDER BY created_at DESC LIMIT 200`);
-  const counts = await q<{ review_id: string; decided: number; flagged: number }>(
-    `SELECT review_id, SUM(CASE WHEN decision IS NOT NULL THEN 1 ELSE 0 END) AS decided,
-            SUM(CASE WHEN decision = 'revoke' THEN 1 ELSE 0 END) AS flagged
-       FROM review_item GROUP BY review_id`,
-  );
+  // Count only the listed reviews (by the review_item primary key prefix). Grouping every item of
+  // every review made the cost grow with the whole history, not with the 200 rows shown.
+  const counts = rows.length
+    ? await q<{ review_id: string; decided: number; flagged: number }>(
+        `SELECT review_id, SUM(CASE WHEN decision IS NOT NULL THEN 1 ELSE 0 END) AS decided,
+                SUM(CASE WHEN decision = 'revoke' THEN 1 ELSE 0 END) AS flagged
+           FROM review_item WHERE review_id IN (${rows.map(() => '?').join(', ')}) GROUP BY review_id`,
+        ...rows.map((r) => r.id),
+      )
+    : [];
   const byId = new Map(counts.map((c) => [c.review_id, c]));
   return rows.map((r) => ({
     ...toReview(r),
@@ -371,7 +376,8 @@ export async function markSigned(
 export async function deleteDraftReview(id: string): Promise<boolean> {
   const n = await exec("DELETE FROM review WHERE id = ? AND status <> 'signed'", id);
   if (n) {
-    await exec('DELETE FROM review_item WHERE review_id = ?', id);
+    // Batched: a campaign review can hold tens of thousands of items.
+    await deleteBatched('DELETE FROM review_item WHERE review_id = ?', [id], { maxBatches: 200 });
     await exec('DELETE FROM review_assignment WHERE review_id = ?', id);
   }
   return n > 0;

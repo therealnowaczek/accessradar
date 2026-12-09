@@ -1,4 +1,5 @@
 import { call, type Coverage, type Overview, type Snapshot, type SettingsView } from '../api';
+import { logExportCall } from './audit';
 import { downloadCsv, downloadJson, downloadMarkdown, downloadPdf } from './download';
 import {
   matrixCsv,
@@ -62,7 +63,9 @@ export async function exportMatrix(
       'getSnapshot',
       { seq: m.snapshot.seq },
     ),
-    format === 'pdf' ? null : call<Overview>('getOverview', {}).catch(() => null),
+    // No catch: the risk columns are part of the audit record. If they cannot be loaded the export
+    // fails with the error (the caller shows it), instead of a file that silently lacks them.
+    format === 'pdf' ? null : call<Overview>('getOverview', {}),
   ]);
   if (format === 'csv') {
     downloadCsv(
@@ -108,10 +111,10 @@ export async function exportMatrix(
       await matrixPdf(m.snapshot, detail.coverage, rows, ctx, detail.limitations),
     );
   }
-  void call('logExport', {
+  void logExportCall({
     kind: `matrix-${format}`,
     target: `#${m.snapshot.seq}${projectKey ? ` ${projectKey}` : ''}`,
     limitationsVersion: detail.limitations?.version,
-  }).catch(() => undefined);
+  });
   return rows.length;
 }
