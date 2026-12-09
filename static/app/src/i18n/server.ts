@@ -76,6 +76,8 @@ function translate(text: string, depth: number): string {
   for (const tpl of templates) {
     const values = matchTemplate(tpl.parts, text);
     if (!values) continue;
+    // A why-path ("role “x” → scheme “y”") must not be swallowed whole by a single-hop template.
+    if (!tpl.parts.join('').includes(' → ') && values.some((v) => v.includes(' → '))) continue;
     const vars: Record<string, string> = {};
     values.forEach((v, i) => {
       vars[String(i)] = depth < 2 ? translate(v, depth + 1) : v;

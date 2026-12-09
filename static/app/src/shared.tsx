@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { trServer } from './i18n/server';
 import EmptyState from '@atlaskit/empty-state';
 import { createContext, useCallback, useContext, type ReactNode } from 'react';
 import Button from '@atlaskit/button/new';
@@ -84,6 +85,8 @@ export function useTakeSnapshot(
 
 const stepLabel = (step: string): string => {
   switch (step) {
+    case 'QUEUED':
+      return t('shared.waitingForTheCollector');
     case 'PLAN':
       return t('shared.stepPlan');
     case 'PROJECTS':
@@ -129,7 +132,7 @@ export function SnapshotProgress({ active }: { active: Snapshot }) {
               p?.batches
                 ? t('shared.progressBatch', { batch: p.batch + 1, batches: p.batches })
                 : '',
-              p?.message ?? '',
+              p && p.step !== 'QUEUED' ? trServer(p.message ?? '') : '',
               t('shared.progressStarted', { when: relative(active.startedAt) }),
             ]
               .filter(Boolean)
