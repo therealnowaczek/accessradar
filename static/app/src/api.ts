@@ -1,5 +1,6 @@
 import { invoke } from '@forge/bridge';
 import { t } from './i18n';
+import { trServer } from './i18n/server';
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string; forbidden?: boolean };
 
@@ -17,7 +18,7 @@ const rawErrorText = (e: unknown) =>
 /** User-facing error text; the generic Forge payload message is never shown as-is (R-9.5). */
 export const errorText = (e: unknown) => {
   const text = rawErrorText(e);
-  return /request payload is not valid/i.test(text) ? t('api.invalidValues') : text;
+  return /request payload is not valid/i.test(text) ? t('api.invalidValues') : trServer(text);
 };
 
 // ---------- shared types (mirror src/api) ----------

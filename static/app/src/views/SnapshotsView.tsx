@@ -12,7 +12,7 @@ import { DrawerBody, LevelDrawer, type DrawerLevel } from '../Drawer';
 import { exportMatrix } from '../export/actions';
 import { downloadCsv } from '../export/download';
 import { coverageOnlyCsv } from '../export/evidence';
-import { duration, formatLocal, formatUtc, relative } from '../format';
+import { duration, formatLocal, formatUtc, relative, getFormatLocale } from '../format';
 import { navItem } from '../routes';
 import {
   exportContext,
@@ -226,7 +226,7 @@ export function SnapshotsView() {
                     <Text color="color.text.subtle">
                       {t('snapshots.costSummary', {
                         calls: s.calls,
-                        points: s.points.toLocaleString(),
+                        points: s.points.toLocaleString(getFormatLocale()),
                       })}
                     </Text>
                   ),
@@ -306,7 +306,7 @@ function SnapshotDrawer({ seq }: { seq: number }) {
             t('snapshots.apiCost'),
             t('snapshots.costSummaryDetailed', {
               calls: s.calls,
-              points: s.points.toLocaleString(),
+              points: s.points.toLocaleString(getFormatLocale()),
             }),
           ],
           [t('snapshots.engineVersion'), s.engineVersion],
@@ -317,7 +317,10 @@ function SnapshotDrawer({ seq }: { seq: number }) {
       {s.stats ? (
         <Section title={t('snapshots.contents')}>
           <Details
-            rows={Object.entries(s.stats).map(([k, v]) => [STAT_LABEL[k] ?? k, v.toLocaleString()])}
+            rows={Object.entries(s.stats).map(([k, v]) => [
+              STAT_LABEL[k] ?? k,
+              v.toLocaleString(getFormatLocale()),
+            ])}
           />
         </Section>
       ) : null}
@@ -331,29 +334,29 @@ function SnapshotDrawer({ seq }: { seq: number }) {
             <ExportMenu
               label={t('projects.exportAccessMatrix')}
               onCsv={() =>
-                void exporter('Access matrix CSV', () =>
+                void exporter(t('exportLabel.accessMatrixCsv'), () =>
                   exportMatrix('csv', s.seq, exportContext(siteUrl)),
                 )
               }
               onPdf={() =>
-                void exporter('Access matrix PDF', () =>
+                void exporter(t('exportLabel.accessMatrixPdf'), () =>
                   exportMatrix('pdf', s.seq, exportContext(siteUrl)),
                 )
               }
               onMarkdown={() =>
-                void exporter('Access matrix Markdown', () =>
+                void exporter(t('exportLabel.accessMatrixMarkdown'), () =>
                   exportMatrix('md', s.seq, exportContext(siteUrl)),
                 )
               }
               onJson={() =>
-                void exporter('Access matrix JSON', () =>
+                void exporter(t('exportLabel.accessMatrixJson'), () =>
                   exportMatrix('json', s.seq, exportContext(siteUrl)),
                 )
               }
             />
             <Button
               onClick={() =>
-                void exporter('Coverage CSV', () => {
+                void exporter(t('exportLabel.coverageCsv'), () => {
                   downloadCsv(
                     `accessradar_coverage_snapshot-${s.seq}.csv`,
                     coverageOnlyCsv(s.coverage ?? [], s.limitations, exportContext(siteUrl)),

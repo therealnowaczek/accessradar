@@ -36,6 +36,7 @@ import {
 import { Phantom, SkeletonRoot } from '../skeletons';
 import { SampleCampaign } from './SampleCampaign';
 import { ActionsHeader, SkeletonTable } from '../skeletonTable';
+import { trServer } from '../i18n/server';
 
 type Campaign = {
   id: string;
@@ -803,7 +804,7 @@ function RunDetail({
           </Text>
           {run.error ? (
             <SectionMessage appearance="error">
-              <Text as="p">{run.error}</Text>
+              <Text as="p">{trServer(run.error)}</Text>
             </SectionMessage>
           ) : null}
           {assignments.length ? (

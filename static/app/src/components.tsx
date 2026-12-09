@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { t, type MessageKey } from './i18n';
 import type { ReactNode } from 'react';
 import Avatar from '@atlaskit/avatar';
 import Button, { IconButton } from '@atlaskit/button/new';
@@ -31,6 +31,7 @@ import {
   SectionHeader,
   Subtle,
 } from './ui';
+import { trServer } from './i18n/server';
 
 const personNameStyles = xcss({ minWidth: '0' });
 const searchIconStyles = xcss({ display: 'flex', paddingInline: 'space.100' });
@@ -123,7 +124,7 @@ export function ViaChips({ reasons }: { reasons: Reason[] }) {
     <Inline as="span" space="space.050" shouldWrap>
       {[...seen.values()].map((via) => (
         <Pill key={`${via.kind}:${via.label}`} tone={VIA_TONE[via.kind] ?? 'neutral'}>
-          {via.label}
+          {trServer(via.label)}
         </Pill>
       ))}
     </Inline>
@@ -345,6 +346,32 @@ export function ExportMenu({
   );
 }
 
+const COVERAGE_AREAS = new Set([
+  'application-roles',
+  'conditional-grants',
+  'global-access',
+  'global-permissions',
+  'group-members',
+  'groups',
+  'project-scheme',
+  'projects',
+  'role-actors',
+  'schemes',
+  'team-managed',
+  'users',
+]);
+const COVERAGE_STATUSES = new Set(['unreadable', 'partial', 'impersonated', 'carried', 'info']);
+
+function coverageAreaLabel(area: string): string {
+  return COVERAGE_AREAS.has(area)
+    ? t(`coverage.area.${area}` as MessageKey)
+    : area.replace(/-/g, ' ');
+}
+
+function coverageStatusLabel(status: string): string {
+  return COVERAGE_STATUSES.has(status) ? t(`coverage.status.${status}` as MessageKey) : status;
+}
+
 const COVERAGE_TONE: Record<string, 'warning' | 'neutral' | 'info' | 'danger'> = {
   unreadable: 'danger',
   partial: 'warning',
@@ -361,11 +388,11 @@ export function CoverageList({ coverage }: { coverage: Coverage[] }) {
     <DividedList>
       {coverage.map((c, i) => (
         <DividedListItem key={`${c.area}-${c.target}-${i}`}>
-          <Pill tone={COVERAGE_TONE[c.status] ?? 'neutral'}>{c.status}</Pill>
+          <Pill tone={COVERAGE_TONE[c.status] ?? 'neutral'}>{coverageStatusLabel(c.status)}</Pill>
           <Text>
-            <Text weight="bold">{c.area.replace(/-/g, ' ')}</Text>
+            <Text weight="bold">{coverageAreaLabel(c.area)}</Text>
             {c.target !== 'all' ? ` · ${c.target}` : ''}
-            <Text color="color.text.subtle"> — {c.reason}</Text>
+            <Text color="color.text.subtle"> — {trServer(c.reason)}</Text>
           </Text>
         </DividedListItem>
       ))}
@@ -397,7 +424,7 @@ export function CoverageLimitations({
         {limitations ? (
           <Text as="p">
             {completenessParts[0]}
-            <Text weight="bold">{limitations.label}</Text>
+            <Text weight="bold">{trServer(limitations.label)}</Text>
             {completenessParts[1]}
           </Text>
         ) : null}
@@ -406,7 +433,7 @@ export function CoverageLimitations({
           <DividedList>
             {limitations.statements.map((s) => (
               <DividedListItem key={s}>
-                <Text>{s}</Text>
+                <Text>{trServer(s)}</Text>
               </DividedListItem>
             ))}
           </DividedList>

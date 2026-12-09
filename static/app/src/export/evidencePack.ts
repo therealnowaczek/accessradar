@@ -1,5 +1,5 @@
 import type { Coverage, Limitations, ReviewItem } from '../api';
-import { formatLocalExport, formatUtc, permissionLabel, timeZone } from '../format';
+import { formatLocalExport, formatUtc, permissionLabelEn, timeZone } from '../format';
 import { PdfDoc } from './pdf';
 import { APP_VERSION } from './evidence';
 
@@ -208,7 +208,7 @@ export async function evidencePackPdf(
     allItems.map((i) => [
       i.itemKey,
       i.decision ?? 'undecided',
-      i.permissions.map(permissionLabel).join(', '),
+      i.permissions.map(permissionLabelEn).join(', '),
       i.note ?? '',
       i.expiresAt ? formatUtc(i.expiresAt) : '',
     ]),

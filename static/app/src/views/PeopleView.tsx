@@ -41,6 +41,7 @@ import {
   SubjectPhantom,
 } from '../skeletons';
 import { ActionsHeader, SkeletonTable } from '../skeletonTable';
+import { trPath } from '../i18n/server';
 
 type Opt = { label: string; value: string };
 const FILTERS: Opt[] = [
@@ -369,7 +370,7 @@ function PersonDrawer({ accountId, seq }: { accountId: string; seq: number | nul
                   permission: permissionLabel(c.permission),
                   key: c.project.key,
                 })}
-                <Text color="color.text.subtle"> — {c.reasons[0]}</Text>
+                <Text color="color.text.subtle"> — {trPath(c.reasons[0])}</Text>
               </DividedListItem>
             ))}
             {d.changes.revoked.map((c, i) => (

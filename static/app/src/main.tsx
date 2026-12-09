@@ -86,13 +86,13 @@ function App() {
   const fallback =
     kind === 'get-started' ? (
       <PagePhantom
-        title="Get started with AccessRadar"
-        description="Three steps to your first access review."
+        title={t('getStarted.getStartedWithAccessradar')}
+        description={t('getStarted.threeStepsToYourFirstAccess')}
       />
     ) : kind === 'project' ? (
       <PagePhantom
-        title="Access review"
-        description="Review who has key permissions in this space. Decisions stay in AccessRadar until a Jira admin signs."
+        title={t('projectReview.accessReview')}
+        description={t('projectReview.reviewWhoHasKeyPermissionsIn')}
       />
     ) : (
       <AdminPhantom view={first.id} title={first.title} description={first.description} />

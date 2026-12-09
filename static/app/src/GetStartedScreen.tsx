@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { trServer } from './i18n/server';
 import { router } from '@forge/bridge';
 import Button, { IconButton } from '@atlaskit/button/new';
 import Heading from '@atlaskit/heading';
@@ -157,7 +158,10 @@ function GetStartedBody() {
         ? active.progress?.message
           ? t('getStarted.snapshotRunningWithMessage', {
               seq: active.seq,
-              message: active.progress.message,
+              message:
+                active.progress.step === 'QUEUED'
+                  ? t('shared.waitingForTheCollector')
+                  : trServer(active.progress.message),
             })
           : t('getStarted.snapshotRunningLeavePage', { seq: active.seq })
         : t('getStarted.theFirstSnapshotGivesYouThe'),

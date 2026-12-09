@@ -1,5 +1,5 @@
 import type { Changes, Coverage, Limitations, ReviewDetail, Snapshot } from '../api';
-import { formatLocalExport, formatUtc, permissionLabel, slug, timeZone } from '../format';
+import { formatLocalExport, formatUtc, permissionLabelEn, slug, timeZone } from '../format';
 import { csvCell, toCsv } from './csv';
 import { appendMarkdownTable, toMarkdown } from './markdown';
 import { PdfDoc } from './pdf';
@@ -217,7 +217,7 @@ export async function matrixPdf(
     rows.map((r) => [
       r.project_key,
       `${r.display_name}${r.active === 'no' ? ' (inactive)' : ''}`,
-      permissionLabel(r.permission),
+      permissionLabelEn(r.permission),
       r.path,
     ]),
     7.5,
@@ -364,7 +364,7 @@ export async function changesPdf(c: Changes, ctx: ExportContext = {}) {
       ['Snapshot A hash', c.a?.contentHash ?? ''],
       ['Snapshot B', c.b ? `#${c.b.seq}, ${both(c.b.startedAt, tz)}` : ''],
       ['Snapshot B hash', c.b?.contentHash ?? ''],
-      ['Key permissions', c.keyPermissions.map(permissionLabel).join(', ')],
+      ['Key permissions', c.keyPermissions.map(permissionLabelEn).join(', ')],
       [
         'Summary',
         `${c.granted.length} granted, ${c.revoked.length} revoked, ${c.facts.length} configuration changes`,
@@ -383,7 +383,7 @@ export async function changesPdf(c: Changes, ctx: ExportContext = {}) {
     c.granted.map((t) => [
       t.project.key,
       t.subject.name,
-      permissionLabel(t.permission),
+      permissionLabelEn(t.permission),
       t.reasons.join(' | '),
     ]),
   );
@@ -393,7 +393,7 @@ export async function changesPdf(c: Changes, ctx: ExportContext = {}) {
     c.revoked.map((t) => [
       t.project.key,
       t.subject.name,
-      permissionLabel(t.permission),
+      permissionLabelEn(t.permission),
       t.reasons.join(' | '),
     ]),
   );
@@ -512,7 +512,7 @@ function reviewMeta(d: ReviewDetail, ctx: ExportContext): Array<[string, string]
       'Comparison snapshot',
       d.compare ? `#${d.compare.seq}, ${both(d.compare.startedAt, signerTz)}` : 'none',
     ],
-    ['Key permissions', r.keyPermissions.map(permissionLabel).join(', ')],
+    ['Key permissions', r.keyPermissions.map(permissionLabelEn).join(', ')],
     ['Engine version', r.engineVersion],
     ['Signed by', r.signedBy ? `${r.signedByName ?? ''} (accountId ${r.signedBy})` : 'not signed'],
     [
@@ -583,7 +583,7 @@ export async function reviewPdf(d: ReviewDetail, ctx: ExportContext = {}) {
   const row = (i: (typeof items)[number]) => [
     i.project?.key ?? i.groupName ?? '',
     i.subject.name,
-    i.permissions.map(permissionLabel).join(', '),
+    i.permissions.map(permissionLabelEn).join(', '),
     i.reasons.join(' | '),
     i.note ?? '',
   ];
@@ -599,7 +599,7 @@ export async function reviewPdf(d: ReviewDetail, ctx: ExportContext = {}) {
     items.map((i) => [
       i.project?.key ?? i.groupName ?? '',
       i.subject.name,
-      i.permissions.map(permissionLabel).join(', '),
+      i.permissions.map(permissionLabelEn).join(', '),
       i.decision ?? 'undecided',
       `${i.decidedByName ?? ''} ${formatUtc(i.decidedAt)}`.trim(),
       i.note ?? '',

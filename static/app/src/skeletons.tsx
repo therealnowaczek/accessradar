@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Box, Grid, Inline, Stack, xcss } from '@atlaskit/primitives';
 import Skeleton from '@atlaskit/skeleton';
+import { t } from './i18n';
 import { token } from '@atlaskit/tokens';
 import { AdminNav } from './AdminNav';
 import type { ViewId } from './routes';
@@ -43,7 +44,7 @@ export function Phantom({
 /** Root of every skeleton: announced once as loading; the blocks inside are aria-hidden. */
 export function SkeletonRoot({ children }: { children: ReactNode }) {
   return (
-    <Box aria-busy="true" aria-label="Loading">
+    <Box aria-busy="true" aria-label={t('skeletons.loading')}>
       <Stack space="space.300">{children}</Stack>
     </Box>
   );

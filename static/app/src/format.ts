@@ -1,5 +1,5 @@
 /** Formatting helpers shared by views and exports (pure, tested). */
-import { t } from './i18n';
+import { t, type MessageKey } from './i18n';
 
 export const PERMISSION_LABELS: Record<string, string> = {
   BROWSE_PROJECTS: 'Browse projects',
@@ -65,7 +65,8 @@ export const SELECTABLE_PERMISSIONS = Object.keys(PERMISSION_LABELS).filter(
     ].includes(k),
 );
 
-export function permissionLabel(key: string): string {
+/** English permission label, for exports and evidence (they stay English by design). */
+export function permissionLabelEn(key: string): string {
   return (
     PERMISSION_LABELS[key] ??
     key
@@ -74,6 +75,11 @@ export function permissionLabel(key: string): string {
       .map((w, i) => (i === 0 ? w[0]?.toUpperCase() + w.slice(1) : w))
       .join(' ')
   );
+}
+
+/** Permission label in the UI language (Jira's own names); unknown keys fall back to English. */
+export function permissionLabel(key: string): string {
+  return key in PERMISSION_LABELS ? t(`perm.${key}` as MessageKey) : permissionLabelEn(key);
 }
 
 let contextTimeZone: string | null = null;
@@ -253,7 +259,9 @@ const PERMISSION_TOKEN = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b|\b(?:ADMINISTER|SYST
  * Only keys known to PERMISSION_LABELS are replaced; other upper-case words are left alone.
  */
 export function humanizePermissionKeys(text: string): string {
-  return text.replace(PERMISSION_TOKEN, (key) => PERMISSION_LABELS[key] ?? key);
+  return text.replace(PERMISSION_TOKEN, (key) =>
+    key in PERMISSION_LABELS ? permissionLabel(key) : key,
+  );
 }
 
 function validDate(y: number, m: number, d: number): Date | null {
@@ -399,12 +407,12 @@ export function formatIsoDate(iso: string | null | undefined, locale = getFormat
  */
 export function dateHelper(locale = getFormatLocale()): string {
   const ex = dateExamples(locale);
-  return `Type a date such as ${ex.numeric} or ${ex.written}, or pick one from the calendar.`;
+  return t('format.dateHelper', { numeric: ex.numeric, written: ex.written });
 }
 
 /** Field error under a DateField when the typed text is not a date in the user's locale. */
 export function dateError(locale = getFormatLocale()): string {
-  return `Enter a valid date, for example ${dateExamples(locale).numeric}.`;
+  return t('format.dateError', { numeric: dateExamples(locale).numeric });
 }
 
 /**

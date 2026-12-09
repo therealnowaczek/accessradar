@@ -6,13 +6,14 @@ import DynamicTable from '../Table';
 import { call, errorText, type DigestRule, type WeeklyDigest } from '../api';
 import { Section } from '../components';
 import { useCall } from '../data';
-import { formatLocal } from '../format';
+import { formatLocal, humanizePermissionKeys } from '../format';
 import { t, type MessageKey } from '../i18n';
 import { MetricGridPhantom, Phantom } from '../skeletons';
 import { useApp } from '../shared';
 import { useToast } from '../Toast';
 import { TrackedGroupChanges } from './TrackedGroups';
 import { Metric, MetricGrid, Pill, PlanNote, staleNotice } from '../ui';
+import { trServer } from '../i18n/server';
 
 const RULES: DigestRule[] = [
   'new-admin',
@@ -159,9 +160,9 @@ export function DigestCard({ planNote = true }: { planNote?: boolean }) {
                   key: 'change',
                   content: (
                     <>
-                      <Text weight="bold">{i.title}</Text>
+                      <Text weight="bold">{humanizePermissionKeys(trServer(i.title))}</Text>
                       <Text as="p" color="color.text.subtle">
-                        {i.body}
+                        {humanizePermissionKeys(trServer(i.body))}
                       </Text>
                     </>
                   ),

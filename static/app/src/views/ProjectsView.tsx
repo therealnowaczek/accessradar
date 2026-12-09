@@ -124,22 +124,22 @@ export function ProjectsView() {
           label={t('projects.exportAccessMatrix')}
           isDisabled={!snapshot}
           onCsv={() =>
-            void exporter('Access matrix CSV', () =>
+            void exporter(t('exportLabel.accessMatrixCsv'), () =>
               exportMatrix('csv', snapshot?.seq ?? null, exportContext(siteUrl)),
             )
           }
           onPdf={() =>
-            void exporter('Access matrix PDF', () =>
+            void exporter(t('exportLabel.accessMatrixPdf'), () =>
               exportMatrix('pdf', snapshot?.seq ?? null, exportContext(siteUrl)),
             )
           }
           onMarkdown={() =>
-            void exporter('Access matrix Markdown', () =>
+            void exporter(t('exportLabel.accessMatrixMarkdown'), () =>
               exportMatrix('md', snapshot?.seq ?? null, exportContext(siteUrl)),
             )
           }
           onJson={() =>
-            void exporter('Access matrix JSON', () =>
+            void exporter(t('exportLabel.accessMatrixJson'), () =>
               exportMatrix('json', snapshot?.seq ?? null, exportContext(siteUrl)),
             )
           }
@@ -363,7 +363,7 @@ function ProjectDetail({
           <ExportMenu
             isDisabled={!d}
             onCsv={() =>
-              void exporter('Space access CSV', () =>
+              void exporter(t('exportLabel.spaceAccessCsv'), () =>
                 exportMatrix(
                   'csv',
                   detail.data?.snapshot?.seq ?? null,
@@ -373,7 +373,7 @@ function ProjectDetail({
               )
             }
             onPdf={() =>
-              void exporter('Space access PDF', () =>
+              void exporter(t('exportLabel.spaceAccessPdf'), () =>
                 exportMatrix(
                   'pdf',
                   detail.data?.snapshot?.seq ?? null,
@@ -383,7 +383,7 @@ function ProjectDetail({
               )
             }
             onMarkdown={() =>
-              void exporter('Space access Markdown', () =>
+              void exporter(t('exportLabel.spaceAccessMarkdown'), () =>
                 exportMatrix(
                   'md',
                   detail.data?.snapshot?.seq ?? null,
@@ -393,7 +393,7 @@ function ProjectDetail({
               )
             }
             onJson={() =>
-              void exporter('Space access JSON', () =>
+              void exporter(t('exportLabel.spaceAccessJson'), () =>
                 exportMatrix(
                   'json',
                   detail.data?.snapshot?.seq ?? null,
