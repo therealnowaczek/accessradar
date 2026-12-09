@@ -1,0 +1,10 @@
+{
+  "adminPage": {
+    "config": {
+      "title": "AccessRadar-configuratie"
+    },
+    "getStarted": {
+      "title": "Aan de slag met AccessRadar"
+    }
+  }
+}
