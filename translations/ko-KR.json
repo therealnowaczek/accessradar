@@ -1,0 +1,10 @@
+{
+  "adminPage": {
+    "config": {
+      "title": "AccessRadar 구성"
+    },
+    "getStarted": {
+      "title": "AccessRadar 시작하기"
+    }
+  }
+}

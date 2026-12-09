@@ -1,0 +1,10 @@
+{
+  "adminPage": {
+    "config": {
+      "title": "AccessRadar configuration"
+    },
+    "getStarted": {
+      "title": "Get started with AccessRadar"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "adminPage": {
+    "config": {
+      "title": "AccessRadar の設定"
+    },
+    "getStarted": {
+      "title": "AccessRadar を始める"
+    }
+  }
+}
