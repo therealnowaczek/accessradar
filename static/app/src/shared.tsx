@@ -8,6 +8,7 @@ import ProgressBar from '@atlaskit/progress-bar';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { call, errorText, type Snapshot, type Status } from './api';
 import { useAction, useCall, usePoll, type Loadable } from './data';
+import { logExportCall } from './export/audit';
 import type { ExportContext } from './export/evidence';
 import { relative, timeZone } from './format';
 import type { ViewId } from './routes';
@@ -40,7 +41,7 @@ export function exportContext(siteUrl?: string): ExportContext {
 
 /** Records an export in the audit log (best effort; exports themselves are client-side). */
 export const logExport = (kind: string, target?: string, limitationsVersion?: number) =>
-  void call('logExport', { kind, target, limitationsVersion }).catch(() => undefined);
+  void logExportCall({ kind, target, limitationsVersion });
 
 export const useSnapshots = () =>
   useCall<{ snapshots: Snapshot[]; active: Snapshot | null }>('listSnapshots');

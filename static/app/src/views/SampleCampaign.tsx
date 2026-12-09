@@ -10,7 +10,7 @@ import { useConfirm } from '../Confirm';
 import { t, type MessageKey } from '../i18n';
 import DynamicTable from '../Table';
 import { useToast } from '../Toast';
-import { Pill } from '../ui';
+import { ErrorState, Pill } from '../ui';
 
 type Decision = 'keep' | 'revoke' | 'exception';
 type Flag = 'contractor' | 'deactivated' | 'public' | 'admin';
@@ -64,6 +64,12 @@ export function SampleCampaign({ advanced }: { advanced: boolean }) {
     }
   };
 
+  if (r.error && !r.data && !local)
+    return (
+      <Section title={t('sample.title')} description={t('sample.description')}>
+        <ErrorState title={t('ui.thisTabCouldNotBeShown')} message={r.error} retry={r.reload} />
+      </Section>
+    );
   if (!r.data && !local) return null;
 
   if (!sample)

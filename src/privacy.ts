@@ -29,6 +29,13 @@ const isPseudonymised = (attrs: Record<string, unknown>) =>
 /** Replaces the cached display name of closed accounts in every stored version. Idempotent. */
 export async function pseudonymize(accountIds: string[]): Promise<number> {
   let rows = 0;
+  // Staged person rows exist only for a snapshot that is still being collected. Update them by the
+  // stage primary key (seq, kind, fkey): without `seq` every account scanned the whole stage table.
+  const live = accountIds.length
+    ? (await q<{ seq: number }>("SELECT seq FROM snap WHERE status IN ('queued', 'running')")).map(
+        (r) => Number(r.seq),
+      )
+    : [];
   for (const part of chunk(accountIds, 100)) {
     const facts = await q<{ id: number; fkey: string; attrs: string }>(
       `SELECT id, fkey, attrs FROM fact WHERE kind = 'person' AND fkey IN (${part.map(() => '?').join(', ')})`,
@@ -43,16 +50,18 @@ export async function pseudonymize(accountIds: string[]): Promise<number> {
       rows += await exec('UPDATE fact SET attrs = ? WHERE id = ?', JSON.stringify(attrs), f.id);
     }
     for (const accountId of part)
-      await exec(
-        "UPDATE stage SET attrs = ? WHERE kind = 'person' AND fkey = ?",
-        JSON.stringify({
-          displayName: pseudonym(accountId),
-          accountType: 'atlassian',
-          active: false,
-          pseudonymized: true,
-        }),
-        accountId,
-      );
+      for (const seq of live)
+        await exec(
+          "UPDATE stage SET attrs = ? WHERE seq = ? AND kind = 'person' AND fkey = ?",
+          JSON.stringify({
+            displayName: pseudonym(accountId),
+            accountType: 'atlassian',
+            active: false,
+            pseudonymized: true,
+          }),
+          seq,
+          accountId,
+        );
   }
   if (rows) invalidateFactCache();
   return rows;
