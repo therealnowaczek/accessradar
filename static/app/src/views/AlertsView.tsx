@@ -24,6 +24,7 @@ import {
 } from '../ui';
 import { FilterBarPhantom, SkeletonRoot } from '../skeletons';
 import { ActionsHeader, SkeletonTable } from '../skeletonTable';
+import { trServer } from '../i18n/server';
 
 type AlertRow = {
   id: number;
@@ -194,10 +195,10 @@ export function AlertsView() {
                   key: 'title',
                   content: (
                     <Box>
-                      <Box>{humanizePermissionKeys(a.title)}</Box>
+                      <Box>{humanizePermissionKeys(trServer(a.title))}</Box>
                       {a.body ? (
                         <Text as="p" color="color.text.subtle">
-                          {humanizePermissionKeys(a.body)}
+                          {humanizePermissionKeys(trServer(a.body))}
                         </Text>
                       ) : null}
                     </Box>

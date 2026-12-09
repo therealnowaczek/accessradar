@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { sourceCatalog, t, type MessageKey } from '../i18n';
 import EmptyState from '@atlaskit/empty-state';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Stack, Text } from '@atlaskit/primitives';
@@ -29,6 +29,7 @@ import {
 } from '../ui';
 import { FilterBarPhantom, Phantom, SkeletonRoot } from '../skeletons';
 import { SkeletonTable } from '../skeletonTable';
+import { matchTemplate, templateParts, trServer, trPath } from '../i18n/server';
 
 type Opt = { label: string; value: string };
 const ALL: Opt = {
@@ -63,7 +64,7 @@ function AccessTable({ rows, empty }: { rows: AccessChange[]; empty: string }) {
             content: (
               <WrapAnywhere>
                 <Text color="color.text.subtle">
-                  {c.reasons[0]}
+                  {trPath(c.reasons[0])}
                   {c.reasons.length > 1
                     ? ` ${t('changes.moreReasons', { count: c.reasons.length - 1 })}`
                     : ''}
@@ -84,6 +85,23 @@ function AccessTable({ rows, empty }: { rows: AccessChange[]; empty: string }) {
   );
 }
 
+/** Labels built by the resolver (membership, role actor, grant) are translated; names stay as they are. */
+function factLabel(f: FactChange): string {
+  const hops = (text: string) =>
+    text
+      .split(' → ')
+      .map((hop) => trServer(hop))
+      .join(' → ');
+  const pair = (key: 'changesFact.in' | 'changesFact.as') => {
+    const values = matchTemplate(templateParts(sourceCatalog[key]) ?? [], f.label);
+    return values ? t(key, { 0: hops(values[0]!), 1: values[1]! }) : f.label;
+  };
+  if (f.kind === 'group_member') return pair('changesFact.in');
+  if (f.kind === 'role_actor') return pair('changesFact.as');
+  if (f.kind === 'grant') return hops(f.label);
+  return f.label;
+}
+
 const CHANGE_TONE = { added: 'success', removed: 'danger', changed: 'warning' } as const;
 
 function FactTable({ rows }: { rows: FactChange[] }) {
@@ -100,14 +118,21 @@ function FactTable({ rows }: { rows: FactChange[] }) {
       rows={rows.map((f, i) => ({
         key: `${f.kind}-${i}`,
         cells: [
-          { key: f.change, content: <Pill tone={CHANGE_TONE[f.change]}>{f.change}</Pill> },
-          { key: f.category, content: f.category },
-          { key: 'what', content: f.label },
+          {
+            key: f.change,
+            content: (
+              <Pill tone={CHANGE_TONE[f.change]}>
+                {t(`changes.kind.${f.change}` as MessageKey)}
+              </Pill>
+            ),
+          },
+          { key: f.category, content: t(`changes.category.${f.category}` as MessageKey) },
+          { key: 'what', content: factLabel(f) },
           {
             key: 'detail',
             content: (
               <WrapAnywhere>
-                <Text color="color.text.subtle">{f.detail}</Text>
+                <Text color="color.text.subtle">{trServer(f.detail)}</Text>
               </WrapAnywhere>
             ),
           },
@@ -191,7 +216,7 @@ export function ChangesView() {
         <ExportMenu
           isDisabled={!d?.a || !d?.b}
           onCsv={() =>
-            void exporter('Changes CSV', () => {
+            void exporter(t('activity.exportChangesCsv'), () => {
               downloadCsv(
                 changesFileName(filtered!, 'csv'),
                 changesCsv(filtered!, exportContext(siteUrl)),
@@ -200,7 +225,7 @@ export function ChangesView() {
             })
           }
           onPdf={() =>
-            void exporter('Changes PDF', async () => {
+            void exporter(t('activity.exportChangesPdf'), async () => {
               downloadPdf(
                 changesFileName(filtered!, 'pdf'),
                 await changesPdf(filtered!, exportContext(siteUrl)),
@@ -209,7 +234,7 @@ export function ChangesView() {
             })
           }
           onMarkdown={() =>
-            void exporter('Changes Markdown', () => {
+            void exporter(t('exportLabel.changesMarkdown'), () => {
               downloadMarkdown(
                 changesFileName(filtered!, 'md'),
                 changesMarkdown(filtered!, exportContext(siteUrl)),
@@ -218,7 +243,7 @@ export function ChangesView() {
             })
           }
           onJson={() =>
-            void exporter('Changes JSON', () => {
+            void exporter(t('exportLabel.changesJson'), () => {
               downloadJson(
                 jsonFileName(changesFileName(filtered!, 'json')),
                 serializeJson(changesJson(filtered!, exportContext(siteUrl))),

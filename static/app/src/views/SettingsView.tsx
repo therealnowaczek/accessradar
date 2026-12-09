@@ -22,6 +22,7 @@ import {
   SELECTABLE_PERMISSIONS,
   formatLocalTime,
   timeZone,
+  getFormatLocale,
 } from '../format';
 import { t } from '../i18n';
 import { navItem } from '../routes';
@@ -164,8 +165,8 @@ function NumberField({
       helper={
         hint ??
         t('settings.betweenMinAndMax', {
-          min: min.toLocaleString(),
-          max: max.toLocaleString(),
+          min: min.toLocaleString(getFormatLocale()),
+          max: max.toLocaleString(getFormatLocale()),
         })
       }
     >
@@ -183,8 +184,8 @@ function NumberField({
           {invalid ? (
             <ErrorMessage>
               {t('settings.enterANumberBetween', {
-                min: min.toLocaleString(),
-                max: max.toLocaleString(),
+                min: min.toLocaleString(getFormatLocale()),
+                max: max.toLocaleString(getFormatLocale()),
               })}
             </ErrorMessage>
           ) : null}
@@ -790,8 +791,8 @@ export function SettingsView() {
                   [
                     t('settings.apiBudget'),
                     t('settings.apiBudgetValue', {
-                      budget: s.hourlyPointBudget.toLocaleString(),
-                      used: v.usage.points.toLocaleString(),
+                      budget: s.hourlyPointBudget.toLocaleString(getFormatLocale()),
+                      used: v.usage.points.toLocaleString(getFormatLocale()),
                     }),
                   ],
                   [

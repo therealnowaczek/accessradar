@@ -13,6 +13,7 @@ import { useToast } from '../Toast';
 import { ErrorState, Metric, PageFrame, PageHeader, Pill, MetricGrid, staleNotice } from '../ui';
 import { MetricGridPhantom, Phantom, SkeletonRoot } from '../skeletons';
 import { ActionsHeader, SkeletonTable } from '../skeletonTable';
+import { trServer } from '../i18n/server';
 
 type Notice = {
   id: number;
@@ -164,7 +165,7 @@ export function ProjectReviewView() {
           <SectionMessage
             key={n.id}
             appearance={n.severity === 'high' ? 'warning' : 'information'}
-            title={n.title}
+            title={trServer(n.title)}
             headingLevel="h2"
             actions={
               <SectionMessageAction onClick={() => void dismiss(n.id)}>
@@ -172,7 +173,7 @@ export function ProjectReviewView() {
               </SectionMessageAction>
             }
           >
-            {n.body ? <Text as="p">{n.body}</Text> : null}
+            {n.body ? <Text as="p">{trServer(n.body)}</Text> : null}
           </SectionMessage>
         ))}
 
@@ -182,7 +183,7 @@ export function ProjectReviewView() {
             description={
               d.canStart
                 ? t('projectReview.startSelfDescription')
-                : (d.limitation ?? t('projectReview.whenAJiraAdminRunsA'))
+                : trServer(d.limitation) || t('projectReview.whenAJiraAdminRunsA')
             }
             primaryAction={
               d.canStart ? (

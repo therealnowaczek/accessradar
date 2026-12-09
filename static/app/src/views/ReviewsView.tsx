@@ -91,6 +91,7 @@ import {
   SkeletonRoot,
 } from '../skeletons';
 import { ActionsHeader, SkeletonTable } from '../skeletonTable';
+import { trServer, trPath } from '../i18n/server';
 
 const STATUS: Record<
   ReviewSummary['status'],
@@ -836,19 +837,19 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
           <ExportMenu
             isDisabled={!d}
             onCsv={() =>
-              void exporter('Review CSV', () => {
+              void exporter(t('activity.exportReviewCsv'), () => {
                 downloadCsv(reviewFileName(d!, 'csv'), reviewCsv(d!, exportContext(siteUrl)));
                 logExport('review-csv', id, d!.limitations?.version);
               })
             }
             onPdf={() =>
-              void exporter('Review PDF', async () => {
+              void exporter(t('activity.exportReviewPdf'), async () => {
                 downloadPdf(reviewFileName(d!, 'pdf'), await reviewPdf(d!, exportContext(siteUrl)));
                 logExport('review-pdf', id, d!.limitations?.version);
               })
             }
             onMarkdown={() =>
-              void exporter('Review Markdown', () => {
+              void exporter(t('exportLabel.reviewMarkdown'), () => {
                 downloadMarkdown(
                   reviewFileName(d!, 'md'),
                   reviewMarkdown(d!, exportContext(siteUrl)),
@@ -857,7 +858,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
               })
             }
             onJson={() =>
-              void exporter('Review JSON', () => {
+              void exporter(t('exportLabel.reviewJson'), () => {
                 downloadJson(
                   jsonFileName(reviewFileName(d!, 'json')),
                   serializeJson(reviewJson(d!, exportContext(siteUrl))),
@@ -872,7 +873,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
                       label: t('reviews.evidencePackJson'),
                       description: t('reviews.advancedSignedReviewWithMethodologyAnd'),
                       onClick: () =>
-                        void exporter('Evidence pack JSON', async () => {
+                        void exporter(t('exportLabel.evidencePackJson'), async () => {
                           const { first, allItems } = await fetchEvidencePack(id);
                           downloadJson(
                             jsonFileName(evidencePackFileName(d.review.name, id)),
@@ -899,7 +900,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
             <Button
               appearance="primary"
               onClick={() =>
-                void exporter('Evidence pack', async () => {
+                void exporter(t('exportLabel.evidencePack'), async () => {
                   const { first, allItems } = await fetchEvidencePack(id);
                   downloadPdf(
                     evidencePackFileName(d!.review.name, id),
@@ -1177,7 +1178,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
                   <Stack as="span" space="space.050">
                     <WrapAnywhere>
                       <Text color="color.text.subtle">
-                        {i.reasons[0]}
+                        {trPath(i.reasons[0])}
                         {i.reasons.length > 1 ? ` (+${i.reasons.length - 1})` : ''}
                       </Text>
                     </WrapAnywhere>
@@ -1672,7 +1673,7 @@ function RemediationPanel({ reviewId, items }: { reviewId: string; items: Review
                           : label}
                       </Pill>
                       {e.detail && e.checkCount >= 3 ? (
-                        <Text color="color.text.subtle">{e.detail}</Text>
+                        <Text color="color.text.subtle">{trServer(e.detail)}</Text>
                       ) : null}
                     </Stack>
                   ),
@@ -1753,7 +1754,7 @@ function VerifyChainPanel({ onDone }: { onDone: () => void }) {
             </Pill>
             {!result.ok && result.reason ? (
               <SectionMessage appearance="error">
-                <Text as="p">{result.reason}</Text>
+                <Text as="p">{trServer(result.reason)}</Text>
               </SectionMessage>
             ) : null}
             {result.length ? (

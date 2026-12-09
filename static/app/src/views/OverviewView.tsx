@@ -12,7 +12,7 @@ import { DigestCard, DigestSectionPhantom } from './DigestCard';
 import { ReviewPrompt } from './ReviewPrompt';
 import { useCall } from '../data';
 import { LevelDrawer, DrawerBody, type DrawerLevel } from '../Drawer';
-import { formatLocal, relative } from '../format';
+import { formatLocal, relative, getFormatLocale } from '../format';
 import { navItem, type ViewId } from '../routes';
 import {
   NoSnapshot,
@@ -38,6 +38,7 @@ import {
 } from '../ui';
 import { HeadingPhantom, MetricGridPhantom, Phantom, SkeletonRoot } from '../skeletons';
 import { SkeletonTable } from '../skeletonTable';
+import { trServer } from '../i18n/server';
 
 const SEVERITY_TONE = { high: 'danger', medium: 'warning', low: 'neutral' } as const;
 const SEVERITY_LABEL = {
@@ -166,13 +167,13 @@ export function OverviewView() {
     setDrawer([
       {
         key: r.id,
-        title: r.title,
-        description: r.description,
+        title: trServer(r.title),
+        description: trServer(r.description),
         content: (
           <DrawerBody>
             {r.learnMore ? (
               <Text as="p" color="color.text.subtle">
-                {r.learnMore}
+                {trServer(r.learnMore)}
               </Text>
             ) : null}
             {r.partial ? (
@@ -184,8 +185,10 @@ export function OverviewView() {
               {r.items.map((i) => (
                 <DividedListItem key={i.id}>
                   <Text>
-                    <Text weight="bold">{i.label}</Text>
-                    {i.detail ? <Text color="color.text.subtle"> — {i.detail}</Text> : null}
+                    <Text weight="bold">{trServer(i.label)}</Text>
+                    {i.detail ? (
+                      <Text color="color.text.subtle"> — {trServer(i.detail)}</Text>
+                    ) : null}
                   </Text>
                 </DividedListItem>
               ))}
@@ -332,9 +335,11 @@ export function OverviewView() {
                           key: 'indicator',
                           content: (
                             <>
-                              <LinkButton onClick={() => openRisk(r)}>{r.title}</LinkButton>
+                              <LinkButton onClick={() => openRisk(r)}>
+                                {trServer(r.title)}
+                              </LinkButton>
                               <Text as="p" color="color.text.subtle">
-                                {r.description}
+                                {trServer(r.description)}
                               </Text>
                             </>
                           ),
@@ -443,8 +448,8 @@ export function OverviewView() {
         </Section>
         <Text as="p" color="color.text.subtle">
           {t('overview.collectorUsage', {
-            points: d.usage.points.toLocaleString(),
-            budget: d.budget.toLocaleString(),
+            points: d.usage.points.toLocaleString(getFormatLocale()),
+            budget: d.budget.toLocaleString(getFormatLocale()),
             calls: d.usage.calls,
           })}
         </Text>
