@@ -19,6 +19,7 @@ import {
 } from './spike';
 import { listProjectsAsUser } from './ui/projects';
 import {
+  bumpGate,
   clearGateMemo,
   isMissingKvTable,
   loadGate,
@@ -32,7 +33,9 @@ import { runPrivacyReport } from './privacy';
 import * as svc from './api/service';
 import { auditChanges, securityLevels, sharedItems } from './lib/exposure';
 import { findOpenAssignmentForProject } from './db/campaigns';
-import { errInfo } from './lib/errors';
+import { errInfo, isInvocationLimitReachedError } from './lib/errors';
+import { withLogContext } from './lib/logContext';
+import { resumeDeferredEvents } from './collector/deferred';
 import { withResolverBudget, type Phase } from './lib/budget';
 import {
   backgroundEdition,
@@ -59,43 +62,45 @@ type Handler = (payload: any, ctx: Ctx) => Promise<unknown>;
  * server-side context), payload validated inside the handler. Errors become { ok: false }.
  */
 function def(name: string, fn: Handler) {
-  resolver.define(name, async ({ payload, context }) => {
-    const started = Date.now();
-    const phase: Phase = { at: 'auth' };
-    try {
-      const license = (context as { license?: EditionLicense | null }).license ?? null;
-      if (!isLicensed({ license })) {
-        await rememberInactiveLicense(license);
-        return { ok: false, error: UNLICENSED_MESSAGE };
+  resolver.define(name, ({ payload, context }) =>
+    withLogContext(context, async () => {
+      const started = Date.now();
+      const phase: Phase = { at: 'auth' };
+      try {
+        const license = (context as { license?: EditionLicense | null }).license ?? null;
+        if (!isLicensed({ license })) {
+          await rememberInactiveLicense(license);
+          return { ok: false, error: UNLICENSED_MESSAGE };
+        }
+        const accountId = (context as { accountId?: string }).accountId ?? '';
+        const environmentType = (context as { environmentType?: string }).environmentType;
+        const work = (async () => {
+          await assertJiraAdmin(accountId);
+          phase.at = 'setup';
+          await ensureMigrated();
+          phase.at = 'edition';
+          // Edition is resolved on the server for every call; resolvers enforce features.
+          const edition = await decideForInvocation(license, environmentType);
+          phase.at = 'handler';
+          return fn(payload ?? {}, { accountId, environmentType, license, edition });
+        })();
+        const r = await withResolverBudget(`[ui] ${name}`, phase, work);
+        if (r.ok) console.log(`[ui] ${name} ok`, { ms: Date.now() - started });
+        return r;
+      } catch (e) {
+        const message = String((e as Error)?.message ?? e).slice(0, 300);
+        const known = e instanceof ForbiddenError || e instanceof svc.BadRequest;
+        if (!known) {
+          console.error(`[ui] ${name} failed`, { phase: phase.at, ...errInfo(e) });
+        }
+        return {
+          ok: false,
+          error: known ? message : `Something went wrong: ${message}`,
+          forbidden: e instanceof ForbiddenError,
+        };
       }
-      const accountId = (context as { accountId?: string }).accountId ?? '';
-      const environmentType = (context as { environmentType?: string }).environmentType;
-      const work = (async () => {
-        await assertJiraAdmin(accountId);
-        phase.at = 'setup';
-        await ensureMigrated();
-        phase.at = 'edition';
-        // Edition is resolved on the server for every call; resolvers enforce features.
-        const edition = await decideForInvocation(license, environmentType);
-        phase.at = 'handler';
-        return fn(payload ?? {}, { accountId, environmentType, license, edition });
-      })();
-      const r = await withResolverBudget(`[ui] ${name}`, phase, work);
-      if (r.ok) console.log(`[ui] ${name} ok`, { ms: Date.now() - started });
-      return r;
-    } catch (e) {
-      const message = String((e as Error)?.message ?? e).slice(0, 300);
-      const known = e instanceof ForbiddenError || e instanceof svc.BadRequest;
-      if (!known) {
-        console.error(`[ui] ${name} failed`, { phase: phase.at, ...errInfo(e) });
-      }
-      return {
-        ok: false,
-        error: known ? message : `Something went wrong: ${message}`,
-        forbidden: e instanceof ForbiddenError,
-      };
-    }
-  });
+    }),
+  );
 }
 
 def('getStatus', async (_p, c) => ({
@@ -213,64 +218,66 @@ type ProjectHandler = (payload: any, ctx: ProjectCtx) => Promise<unknown>;
  * assignments only exist on Advanced. Payload project ids are ignored.
  */
 function defProject(name: string, fn: ProjectHandler) {
-  projectResolver.define(name, async ({ payload, context }) => {
-    const started = Date.now();
-    try {
-      const license = (context as { license?: EditionLicense | null }).license ?? null;
-      if (!isLicensed({ license })) {
-        await rememberInactiveLicense(license);
-        return { ok: false, error: UNLICENSED_MESSAGE };
+  projectResolver.define(name, ({ payload, context }) =>
+    withLogContext(context, async () => {
+      const started = Date.now();
+      try {
+        const license = (context as { license?: EditionLicense | null }).license ?? null;
+        if (!isLicensed({ license })) {
+          await rememberInactiveLicense(license);
+          return { ok: false, error: UNLICENSED_MESSAGE };
+        }
+        const accountId = (context as { accountId?: string }).accountId ?? '';
+        const extension = (context as { extension?: { project?: { id?: string } } }).extension;
+        const projectId = extension?.project?.id ? String(extension.project.id) : '';
+        if (!projectId) return { ok: false, error: 'Space context missing', forbidden: true };
+
+        const environmentType = (context as { environmentType?: string }).environmentType;
+        const phase: Phase = { at: 'setup' };
+        const work = (async () => {
+          await ensureMigrated();
+          phase.at = 'edition';
+          const edition = await decideForInvocation(license, environmentType);
+          phase.at = 'auth';
+          const siteAdmin = await isJiraAdmin(accountId);
+          if (!siteAdmin) await assertProjectAdminister(accountId, projectId);
+
+          phase.at = 'handler';
+          const open = await findOpenAssignmentForProject(projectId);
+          const access = assignmentAccess({
+            accountId,
+            assignee: open?.assignee ?? null,
+            isSiteAdmin: siteAdmin,
+          });
+
+          const data = await fn(payload ?? {}, {
+            accountId,
+            environmentType,
+            license,
+            edition,
+            projectId,
+            access,
+            canStart: !open,
+          });
+          return { data } as const;
+        })();
+        const r = await withResolverBudget(`[project] ${name}`, phase, work);
+        if (!r.ok) return r;
+        if ('denied' in r.data) return { ok: false, error: r.data.denied };
+        console.log(`[project] ${name} ok`, { ms: Date.now() - started });
+        return { ok: true, data: r.data.data };
+      } catch (e) {
+        const message = String((e as Error)?.message ?? e).slice(0, 300);
+        const known = e instanceof ForbiddenError || e instanceof svc.BadRequest;
+        if (!known) console.error(`[project] ${name} failed`, errInfo(e));
+        return {
+          ok: false,
+          error: known ? message : `Something went wrong: ${message}`,
+          forbidden: e instanceof ForbiddenError,
+        };
       }
-      const accountId = (context as { accountId?: string }).accountId ?? '';
-      const extension = (context as { extension?: { project?: { id?: string } } }).extension;
-      const projectId = extension?.project?.id ? String(extension.project.id) : '';
-      if (!projectId) return { ok: false, error: 'Space context missing', forbidden: true };
-
-      const environmentType = (context as { environmentType?: string }).environmentType;
-      const phase: Phase = { at: 'setup' };
-      const work = (async () => {
-        await ensureMigrated();
-        phase.at = 'edition';
-        const edition = await decideForInvocation(license, environmentType);
-        phase.at = 'auth';
-        const siteAdmin = await isJiraAdmin(accountId);
-        if (!siteAdmin) await assertProjectAdminister(accountId, projectId);
-
-        phase.at = 'handler';
-        const open = await findOpenAssignmentForProject(projectId);
-        const access = assignmentAccess({
-          accountId,
-          assignee: open?.assignee ?? null,
-          isSiteAdmin: siteAdmin,
-        });
-
-        const data = await fn(payload ?? {}, {
-          accountId,
-          environmentType,
-          license,
-          edition,
-          projectId,
-          access,
-          canStart: !open,
-        });
-        return { data } as const;
-      })();
-      const r = await withResolverBudget(`[project] ${name}`, phase, work);
-      if (!r.ok) return r;
-      if ('denied' in r.data) return { ok: false, error: r.data.denied };
-      console.log(`[project] ${name} ok`, { ms: Date.now() - started });
-      return { ok: true, data: r.data.data };
-    } catch (e) {
-      const message = String((e as Error)?.message ?? e).slice(0, 300);
-      const known = e instanceof ForbiddenError || e instanceof svc.BadRequest;
-      if (!known) console.error(`[project] ${name} failed`, errInfo(e));
-      return {
-        ok: false,
-        error: known ? message : `Something went wrong: ${message}`,
-        forbidden: e instanceof ForbiddenError,
-      };
-    }
-  });
+    }),
+  );
 }
 
 defProject('getMyAssignment', (_p, c) =>
@@ -293,75 +300,85 @@ interface LifecycleEvent {
   installerAccountId?: string;
   upgraderAccountId?: string;
 }
-export async function lifecycleHandler(event: LifecycleEvent) {
-  await push({ step: 'MIGRATE' });
-  const who = event.installerAccountId ?? event.upgraderAccountId;
-  await spikeOnInstall(who);
-  console.log('[lifecycle] enqueued migrations', {
-    spike: spikeEnabled(),
-    hasAccount: Boolean(who),
+export async function lifecycleHandler(event: LifecycleEvent, context?: unknown) {
+  return withLogContext(context, async () => {
+    await push({ step: 'MIGRATE' });
+    const who = event.installerAccountId ?? event.upgraderAccountId;
+    await spikeOnInstall(who);
+    console.log('[lifecycle] enqueued migrations', {
+      spike: spikeEnabled(),
+      hasAccount: Boolean(who),
+    });
   });
 }
 
 // ---------- scheduled triggers ----------
-export async function tickHandler() {
-  const now = Date.now();
-  resetSqlRequestCount();
-  try {
-    const memo = readGateMemo(now);
-    if (memo && shouldFastPath(memo, now)) {
-      console.log('[tick] fast', { sql: sqlRequestCount() });
-      return { statusCode: 204 };
-    }
-
-    let gate;
+export async function tickHandler(_event?: unknown, context?: unknown) {
+  return withLogContext(context, async () => {
+    const now = Date.now();
+    resetSqlRequestCount();
     try {
-      gate = await loadGate();
-    } catch (e) {
-      if (isMissingKvTable(e)) {
-        clearGateMemo();
-        await push({ step: 'MIGRATE' });
-        console.log('[tick] migrate enqueued');
+      const memo = readGateMemo(now);
+      if (memo && shouldFastPath(memo, now)) {
+        console.log('[tick] fast', { sql: sqlRequestCount() });
         return { statusCode: 204 };
       }
-      throw e;
-    }
 
-    if (gate && shouldFastPath(gate, now)) {
-      writeGateMemo(gate, now);
-      console.log('[tick] fast', { sql: sqlRequestCount() });
-      return { statusCode: 204 };
-    }
+      let gate;
+      try {
+        gate = await loadGate();
+      } catch (e) {
+        if (isMissingKvTable(e)) {
+          clearGateMemo();
+          await push({ step: 'MIGRATE' });
+          console.log('[tick] migrate enqueued');
+          return { statusCode: 204 };
+        }
+        throw e;
+      }
 
-    // Slow path: migrations, optional stale fail, schedule, rewrite gate.
-    await ensureMigrated();
-    if (!gate || gate.staleCheckAfter !== null) {
-      const stale = await failStale();
-      if (stale) console.warn('[tick] marked stale snapshots failed', { stale });
+      if (gate && shouldFastPath(gate, now)) {
+        writeGateMemo(gate, now);
+        console.log('[tick] fast', { sql: sqlRequestCount() });
+        return { statusCode: 204 };
+      }
+
+      // Slow path: migrations, resume deferred queue events, optional stale fail, schedule, rewrite gate.
+      await ensureMigrated();
+      const deferred = await resumeDeferredEvents().catch(() => ({ resumed: 0, remaining: 0 }));
+      if (!gate || gate.staleCheckAfter !== null) {
+        const stale = await failStale();
+        if (stale) console.warn('[tick] marked stale snapshots failed', { stale });
+      }
+      await scheduledTick();
+      await refreshGate(now);
+      if (deferred.remaining > 0) await bumpGate().catch(() => undefined);
+      await spikeOnTick();
+      console.log('[tick] slow', { sql: sqlRequestCount(), ms: sqlRequestMillis() });
+    } catch (e) {
+      clearGateMemo();
+      console.error('[tick] failed', errInfo(e));
     }
-    await scheduledTick();
-    await refreshGate(now);
-    await spikeOnTick();
-    console.log('[tick] slow', { sql: sqlRequestCount(), ms: sqlRequestMillis() });
-  } catch (e) {
-    clearGateMemo();
-    console.error('[tick] failed', errInfo(e));
-  }
-  return { statusCode: 204 };
+    return { statusCode: 204 };
+  });
 }
 
 /** Daily tick: personal-data report (each account at most once per 7 days) + pseudonymisation of closed accounts. */
 /** Weekly scheduled trigger: queue the in-app weekly digest (Standard and Advanced). */
-export async function digestHandler() {
-  await push({ step: 'DIGEST' });
-  console.log('[digest] queued');
-  return { statusCode: 204 };
+export async function digestHandler(_event?: unknown, context?: unknown) {
+  return withLogContext(context, async () => {
+    await push({ step: 'DIGEST' });
+    console.log('[digest] queued');
+    return { statusCode: 204 };
+  });
 }
 
-export async function privacyHandler() {
-  await push({ step: 'PRIVACY' });
-  console.log('[privacy] report queued');
-  return { statusCode: 204 };
+export async function privacyHandler(_event?: unknown, context?: unknown) {
+  return withLogContext(context, async () => {
+    await push({ step: 'PRIVACY' });
+    console.log('[privacy] report queued');
+    return { statusCode: 204 };
+  });
 }
 
 // ---------- queue consumer ----------
@@ -371,33 +388,46 @@ export async function privacyHandler() {
  * app log. Delivery semantics are unchanged: steps that did not ask for a retry before still do
  * not get one (MIGRATE and the snapshot steps keep their own InvocationError retries).
  */
-export async function collectorHandler(event: AsyncEvent<CollectEvent>) {
-  resetSqlRequestCount();
-  try {
-    return await runCollectorEvent(event);
-  } catch (e) {
-    const body = (event?.body ?? {}) as Partial<CollectEvent>;
-    const attempt =
-      (event as { retryContext?: { retryCount?: number } })?.retryContext?.retryCount ?? 0;
-    console.error('[collector] step failed', {
-      step: body.step ?? 'unknown',
-      ...(Number.isInteger(body.snapshotSeq) ? { snapshotSeq: body.snapshotSeq } : {}),
-      ...(Number.isInteger(body.seq) ? { seq: body.seq } : {}),
-      ...(typeof body.jobId === 'string' ? { jobId: body.jobId } : {}),
-      ...(typeof body.runId === 'string' ? { runId: body.runId } : {}),
-      ...(body.batch !== undefined ? { batch: body.batch } : {}),
-      attempt,
-      ...errInfo(e),
-    });
-    // Snapshot steps are idempotent (job_step); a transient SQL error before the step's own
-    // handling (snapshot lookup, step state) gets a bounded retry instead of a stuck snapshot.
-    if (body.step && SNAPSHOT_STEPS.has(body.step) && attempt < 2)
-      return new InvocationError({
-        retryAfter: 60,
-        retryReason: InvocationErrorCode.FUNCTION_RETRY_REQUEST,
+export async function collectorHandler(event: AsyncEvent<CollectEvent>, context?: unknown) {
+  return withLogContext(context ?? (event as { context?: unknown })?.context, async () => {
+    resetSqlRequestCount();
+    try {
+      return await runCollectorEvent(event);
+    } catch (e) {
+      const body = (event?.body ?? {}) as Partial<CollectEvent>;
+      const attempt =
+        (event as { retryContext?: { retryCount?: number } })?.retryContext?.retryCount ?? 0;
+      if (isInvocationLimitReachedError(e)) {
+        console.warn('[collector] cyclic invocation limit reached; skipping retry', {
+          step: body.step ?? 'unknown',
+          ...(Number.isInteger(body.snapshotSeq) ? { snapshotSeq: body.snapshotSeq } : {}),
+          ...(Number.isInteger(body.seq) ? { seq: body.seq } : {}),
+          ...(typeof body.runId === 'string' ? { runId: body.runId } : {}),
+          ...(body.batch !== undefined ? { batch: body.batch } : {}),
+          attempt,
+        });
+        return;
+      }
+      console.error('[collector] step failed', {
+        step: body.step ?? 'unknown',
+        ...(Number.isInteger(body.snapshotSeq) ? { snapshotSeq: body.snapshotSeq } : {}),
+        ...(Number.isInteger(body.seq) ? { seq: body.seq } : {}),
+        ...(typeof body.jobId === 'string' ? { jobId: body.jobId } : {}),
+        ...(typeof body.runId === 'string' ? { runId: body.runId } : {}),
+        ...(body.batch !== undefined ? { batch: body.batch } : {}),
+        attempt,
+        ...errInfo(e),
       });
-    return;
-  }
+      // Snapshot steps are idempotent (job_step); a transient SQL error before the step's own
+      // handling (snapshot lookup, step state) gets a bounded retry instead of a stuck snapshot.
+      if (body.step && SNAPSHOT_STEPS.has(body.step) && attempt < 2)
+        return new InvocationError({
+          retryAfter: 60,
+          retryReason: InvocationErrorCode.FUNCTION_RETRY_REQUEST,
+        });
+      return;
+    }
+  });
 }
 
 const SNAPSHOT_STEPS = new Set<string>(['PLAN', 'PROJECTS', 'DIRECTORY', 'GROUPS', 'FINALIZE']);

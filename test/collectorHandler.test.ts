@@ -93,6 +93,23 @@ describe('collectorHandler error handling', () => {
     err.mockRestore();
   });
 
+  it('returns undefined without retrying when a step throws InvocationLimitReachedError', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const limitErr = new Error('The limit on cyclic invocation has been reached');
+    limitErr.name = 'InvocationLimitReachedError';
+    m.runCollectStep.mockRejectedValue(limitErr);
+    const res = await collectorHandler(event({ step: 'GROUPS', snapshotSeq: 9, batch: 1 }, 0));
+    expect(res).toBeUndefined();
+    expect(err).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      '[collector] cyclic invocation limit reached; skipping retry',
+      expect.objectContaining({ step: 'GROUPS', snapshotSeq: 9, batch: 1, attempt: 0 }),
+    );
+    warn.mockRestore();
+    err.mockRestore();
+  });
+
   it('passes through results of steps that succeed', async () => {
     m.runCollectStep.mockResolvedValue(undefined);
     await expect(

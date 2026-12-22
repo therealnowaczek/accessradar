@@ -33,3 +33,42 @@ export function errInfo(e: unknown): { message: string; code?: string; suggestio
     ...(err?.suggestion ? { suggestion: redact(String(err.suggestion)).slice(0, 300) } : {}),
   };
 }
+
+const CYCLIC_LIMIT_RE =
+  /limit on cyclic invocation|InvocationLimitReachedError|CYCLIC_INVOCATION_LIMIT/i;
+
+/**
+ * Detects Forge Async Events' cyclic invocation depth limit error (`InvocationLimitReachedError`),
+ * checking both the thrown error and any nested `cause` chain.
+ */
+export function isInvocationLimitReachedError(err: unknown): boolean {
+  const seen = new Set<unknown>();
+  let cur: unknown = err;
+  for (let depth = 0; cur != null && depth < 6; depth += 1) {
+    if (typeof cur === 'string') return CYCLIC_LIMIT_RE.test(cur);
+    if (typeof cur !== 'object') return false;
+    if (seen.has(cur)) return false;
+    seen.add(cur);
+    const e = cur as {
+      name?: unknown;
+      code?: unknown;
+      message?: unknown;
+      cause?: unknown;
+      constructor?: { name?: unknown };
+    };
+    if (
+      e.name === 'InvocationLimitReachedError' ||
+      e.constructor?.name === 'InvocationLimitReachedError'
+    ) {
+      return true;
+    }
+    if (e.code === 'CYCLIC_INVOCATION_LIMIT' || e.code === 'INVOCATION_LIMIT_REACHED') {
+      return true;
+    }
+    if (typeof e.message === 'string' && CYCLIC_LIMIT_RE.test(e.message)) {
+      return true;
+    }
+    cur = e.cause;
+  }
+  return false;
+}

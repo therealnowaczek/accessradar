@@ -50,3 +50,5 @@ export function push(body: CollectEvent, delayInSeconds?: number) {
     concurrency: PER_INSTALL_CONCURRENCY,
   });
 }
+
+export { isInvocationLimitReachedError } from './errors';
