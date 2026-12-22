@@ -16,6 +16,7 @@ import {
 } from '../db/snapshots';
 import { audit } from '../db/audit';
 import { push, type CollectEvent } from '../lib/queue';
+import { pushOrDefer } from './deferred';
 import { CollectorClient, RateLimitedError } from './client';
 import { hourBucket, secondsToNextHour } from './points';
 import { errInfo } from '../lib/errors';
@@ -137,7 +138,10 @@ export async function runCollectStep(
         message: `Paused: hourly rate budget used (${used.points} points); resuming in ${Math.ceil(delay / 60)} min`,
       },
     });
-    await push({ step, snapshotSeq: seq, batch }, delay);
+    await pushOrDefer(
+      { step, snapshotSeq: seq, batch },
+      { delayInSeconds: delay, context: 'budget_pause' },
+    );
     console.log('[collector] budget pause', { seq, step, batch, points: used.points, delay });
     return;
   }
@@ -162,8 +166,12 @@ export async function runCollectStep(
       await markStep(seq, step, batch, 'done');
       await audit('system', 'snapshot.completed', `#${seq}`, { status: r.status, ...r.merge });
       await refreshGate().catch(() => undefined);
-      await push({ step: 'REMEDIATION', seq }).catch(() => undefined);
-      await push({ step: 'ALERTS', seq }).catch(() => undefined);
+      await pushOrDefer({ step: 'REMEDIATION', seq }, { context: 'finalize_remediation' }).catch(
+        () => undefined,
+      );
+      await pushOrDefer({ step: 'ALERTS', seq }, { context: 'finalize_alerts' }).catch(
+        () => undefined,
+      );
       const after = await getSnapshot(seq, false);
       console.log('[collector] snapshot finished', {
         seq,
@@ -177,7 +185,11 @@ export async function runCollectStep(
         gaps: r.coverage.filter((c) => c.status !== 'info').length,
         sql: sqlRequestCount(),
       });
-      if (process.env.ACCESSRADAR_SPIKE === '1') await push({ step: 'SELFTEST' }, 5);
+      if (process.env.ACCESSRADAR_SPIKE === '1')
+        await pushOrDefer(
+          { step: 'SELFTEST' },
+          { delayInSeconds: 5, context: 'finalize_selftest' },
+        ).catch(() => undefined);
       const { retentionDays } = effectiveSchedule(settings, (await backgroundEdition()).features);
       const retention = await applyRetention(retentionDays);
       if (retention.snapshots || retention.auditEvents || retention.notices)
@@ -188,9 +200,12 @@ export async function runCollectStep(
     await addUsage(seq, client.points, client.calls);
     await addRate(client.points, client.calls);
     await updateSnapshot(seq, { progress: result.progress });
-    if (result.next)
-      await push({ step: result.next.step, snapshotSeq: seq, batch: result.next.batch });
     await markStep(seq, step, batch, 'done');
+    if (result.next)
+      await pushOrDefer(
+        { step: result.next.step, snapshotSeq: seq, batch: result.next.batch },
+        { context: `next:${step}` },
+      );
     console.log('[collector] step ok', {
       seq,
       step,
@@ -222,7 +237,10 @@ export async function runCollectStep(
           retryAfter: e.retryAfter,
           retryReason: InvocationErrorCode.FUNCTION_UPSTREAM_RATE_LIMITED,
         });
-      await push({ step, snapshotSeq: seq, batch }, e.retryAfter);
+      await pushOrDefer(
+        { step, snapshotSeq: seq, batch },
+        { delayInSeconds: e.retryAfter, context: 'rate_limit' },
+      );
       return;
     }
     const info = errInfo(e);
@@ -259,8 +277,7 @@ export async function scheduledTick(): Promise<void> {
     console.log('[tick] scheduled snapshot', { seq: r.seq, created: r.created });
   } else console.log('[tick] nothing due', { frequency: settings.frequency });
   const { enqueueDueCampaigns } = await import('./campaignRun');
-  const { push } = await import('../lib/queue');
   const started = await enqueueDueCampaigns().catch(() => 0);
   if (started) console.log('[tick] campaign runs started', { started });
-  await push({ step: 'REMINDERS' }).catch(() => undefined);
+  await pushOrDefer({ step: 'REMINDERS' }, { context: 'tick_reminders' }).catch(() => undefined);
 }

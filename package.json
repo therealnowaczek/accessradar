@@ -16,10 +16,11 @@
     "forge:lint": "forge lint --environment development",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build:ui && npm run forge:lint",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build:ui && npm run forge:lint && npm run audit:prod",
     "prepare": "husky",
     "icons": "node scripts/export-icons.mjs",
-    "dev:ui": "vite --config dev/vite.config.ts"
+    "dev:ui": "vite --config dev/vite.config.ts",
+    "audit:prod": "npm audit --omit=dev --audit-level=moderate"
   },
   "lint-staged": {
     "*.{js,jsx,mjs,cjs,ts,tsx}": [
@@ -105,6 +106,7 @@
   "overrides": {
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "prosemirror-view": "1.42.6"
+    "prosemirror-view": "1.42.6",
+    "prismjs": "^1.30.0"
   }
 }

@@ -27,11 +27,13 @@ import { applyExceptions } from '../engine/exceptions';
 import { buildReviewItems } from '../engine/review';
 import { ENGINE_VERSION } from '../engine/resolve';
 import { buildState } from '../engine/state';
-import { push } from '../lib/queue';
+import { pushOrDefer } from './deferred';
 
 const MATERIALIZE_PAGE = 25;
 const MAX_PROJECTS_PER_RUN = 1000;
 const MAX_SNAPSHOT_WAITS = 36;
+/** Cap campaign pushes per tick so continuation/reminder pushes always have headroom. */
+const MAX_CAMPAIGN_PUSHES_PER_TICK = 10;
 
 export async function soonestReminderAt(now = Date.now()): Promise<number | null> {
   const rows = await q<{ n: number }>(
@@ -94,7 +96,7 @@ export async function enqueueDueCampaigns(now = Date.now()): Promise<number> {
     (c) => c.status === 'active' && c.nextRunAt !== null && c.nextRunAt <= now,
   );
   let n = 0;
-  for (const c of campaigns.slice(0, 20)) {
+  for (const c of campaigns.slice(0, MAX_CAMPAIGN_PUSHES_PER_TICK)) {
     const dueAt = now + c.windowDays * 86400_000;
     const runId = await insertCampaignRun({
       campaignId: c.id,
@@ -104,7 +106,7 @@ export async function enqueueDueCampaigns(now = Date.now()): Promise<number> {
     });
     const next = nextRunAt({ frequency: c.frequency, startAt: c.startAt }, now, now);
     await setCampaignNextRunAt(c.id, next, now);
-    await push({ step: 'CAMPAIGN_RUN', runId });
+    await pushOrDefer({ step: 'CAMPAIGN_RUN', runId }, { context: 'enqueue_due_campaign' });
     await audit('system', 'campaign.run_started', runId, { campaignId: c.id });
     n += 1;
   }
@@ -136,7 +138,10 @@ export async function runCampaignRun(runId: string, waits = 0): Promise<void> {
       });
       return;
     }
-    await push({ step: 'CAMPAIGN_RUN', runId, waits: waits + 1 }, 300);
+    await pushOrDefer(
+      { step: 'CAMPAIGN_RUN', runId, waits: waits + 1 },
+      { delayInSeconds: 300, context: 'campaign_wait_active' },
+    );
     return;
   }
 
@@ -147,7 +152,10 @@ export async function runCampaignRun(runId: string, waits = 0): Promise<void> {
       const { startSnapshot } = await import('./run');
       const started = await startSnapshot('manual');
       await patchCampaignRun(runId, { seq: started.seq, status: 'waiting_snapshot' });
-      await push({ step: 'CAMPAIGN_RUN', runId, waits: waits + 1 }, 300);
+      await pushOrDefer(
+        { step: 'CAMPAIGN_RUN', runId, waits: waits + 1 },
+        { delayInSeconds: 300, context: 'campaign_wait_started' },
+      );
       return;
     }
     await patchCampaignRun(runId, { seq: snap.seq, status: 'materializing' });
@@ -163,13 +171,19 @@ export async function runCampaignRun(runId: string, waits = 0): Promise<void> {
         });
         return;
       }
-      await push({ step: 'CAMPAIGN_RUN', runId, waits: waits + 1 }, 300);
+      await pushOrDefer(
+        { step: 'CAMPAIGN_RUN', runId, waits: waits + 1 },
+        { delayInSeconds: 300, context: 'campaign_wait_commit' },
+      );
       return;
     }
     await patchCampaignRun(runId, { status: 'materializing' });
   }
 
-  await push({ step: 'CAMPAIGN_MATERIALIZE', runId, cursor: 0 });
+  await pushOrDefer(
+    { step: 'CAMPAIGN_MATERIALIZE', runId, cursor: 0 },
+    { context: 'campaign_start_materialize' },
+  );
 }
 
 export async function runCampaignMaterialize(runId: string, cursor = 0): Promise<void> {
@@ -244,7 +258,10 @@ export async function runCampaignMaterialize(runId: string, cursor = 0): Promise
   });
 
   if (nextCursor < ids.length) {
-    await push({ step: 'CAMPAIGN_MATERIALIZE', runId, cursor: nextCursor });
+    await pushOrDefer(
+      { step: 'CAMPAIGN_MATERIALIZE', runId, cursor: nextCursor },
+      { context: 'campaign_materialize_next' },
+    );
     return;
   }
 
