@@ -18,7 +18,8 @@ export type CollectStep =
   | 'CAMPAIGN_RUN'
   | 'CAMPAIGN_MATERIALIZE'
   | 'REMINDERS'
-  | 'DIGEST';
+  | 'DIGEST'
+  | 'POLICIES';
 
 export interface CollectEvent extends Record<string, unknown> {
   step: CollectStep;
@@ -28,8 +29,10 @@ export interface CollectEvent extends Record<string, unknown> {
   impersonateAccountId?: string;
   /** VERIFY_SNAPSHOT */
   jobId?: string;
-  /** REMEDIATION / ALERTS */
+  /** REMEDIATION / ALERTS / POLICIES */
   seq?: number;
+  /** POLICIES: what started the evaluation. */
+  policyTrigger?: 'scheduled' | 'snapshot';
   /** CAMPAIGN_RUN / CAMPAIGN_MATERIALIZE */
   runId?: string;
   cursor?: number;

@@ -13,6 +13,7 @@ import { GroupsView } from './views/GroupsView';
 import { OverviewView } from './views/OverviewView';
 import { SeatsView } from './views/SeatsView';
 import { PeopleView } from './views/PeopleView';
+import { PoliciesView } from './views/PoliciesView';
 import { ProjectsView } from './views/ProjectsView';
 import { AlertsView } from './views/AlertsView';
 import { CampaignsView } from './views/CampaignsView';
@@ -38,6 +39,7 @@ const VIEWS: Record<ViewId, () => JSX.Element> = {
   exposure: ExposureView,
   changes: ChangesView,
   reviews: ReviewsView,
+  policies: PoliciesView,
   exceptions: ExceptionsView,
   alerts: AlertsView,
   campaigns: CampaignsView,

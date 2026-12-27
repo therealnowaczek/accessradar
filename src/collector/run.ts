@@ -172,6 +172,10 @@ export async function runCollectStep(
       await pushOrDefer({ step: 'ALERTS', seq }, { context: 'finalize_alerts' }).catch(
         () => undefined,
       );
+      await pushOrDefer(
+        { step: 'POLICIES', seq, policyTrigger: 'snapshot' },
+        { context: 'finalize_policies' },
+      ).catch(() => undefined);
       const after = await getSnapshot(seq, false);
       console.log('[collector] snapshot finished', {
         seq,

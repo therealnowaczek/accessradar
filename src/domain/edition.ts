@@ -60,6 +60,10 @@ export interface FeatureFlags {
    * are always Advanced. Reviews signed earlier stay readable on Standard.
    */
   signatureChain: boolean;
+  /** Advanced: expected-access policy rules (SOX / SOC 2), nightly and on-demand evaluation. */
+  policyRules: boolean;
+  /** Advanced: optional Jira work items for policy violations (opt-in, off by default). */
+  jiraWorkItems: boolean;
 }
 
 /** Feature keys released (no longer “coming soon” in Settings promo). */
@@ -73,6 +77,8 @@ export const RELEASED_FEATURES = [
   'delegatedReviews',
   'rovo',
   'signatureChain',
+  'policyRules',
+  'jiraWorkItems',
 ] as const satisfies ReadonlyArray<keyof FeatureFlags>;
 
 export type ReleasedFeature = (typeof RELEASED_FEATURES)[number];
@@ -143,6 +149,8 @@ export function featureFlags(edition: Edition): FeatureFlags {
     evidencePack: advanced,
     rovo: advanced,
     signatureChain: advanced,
+    policyRules: advanced,
+    jiraWorkItems: advanced,
   };
 }
 
