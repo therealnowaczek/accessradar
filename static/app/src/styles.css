@@ -411,3 +411,12 @@ div[data-testid='ar-drawer-header']::after {
     min-width: 640px;
   }
 }
+
+/* Policies > Violations: the Why link wraps inside its column instead of squeezing neighbours. */
+.policies-why button,
+.policies-why button span {
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  height: auto;
+}

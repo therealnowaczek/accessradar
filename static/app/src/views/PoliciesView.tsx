@@ -147,9 +147,9 @@ function ruleSummary(p: Policy): string {
   }
 }
 
-function whyLines(v: Violation): string[] {
-  const lines = v.why.paths.map((p) => `${permissionLabel(p.permission)}: ${p.path}`);
-  if (v.why.adminCount !== undefined)
+export function whyLines(v: Pick<Violation, 'why'>): string[] {
+  const lines = (v.why?.paths ?? []).map((p) => `${permissionLabel(p.permission)}: ${p.path}`);
+  if (v.why?.adminCount !== undefined)
     lines.push(t('policies.adminCountLine', { count: v.why.adminCount, max: v.why.maxCount ?? 0 }));
   return lines;
 }
@@ -164,7 +164,7 @@ export function PoliciesView() {
   const data = useCall<Overview>(status.data && !locked ? 'getPolicies' : null, {});
   const [drawer, setDrawer] = useState<DrawerLevel[]>([]);
   const [confirmDialog, confirm] = useConfirm();
-  const [busy, setBusy] = useState(false);
+  const [evaluating, setEvaluating] = useState(false);
   const [policyFilter, setPolicyFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('active');
   const { refresh, refreshing } = useRefresh(async () => {
@@ -175,7 +175,7 @@ export function PoliciesView() {
   const reload = () => void data.reload();
 
   const evaluate = async () => {
-    setBusy(true);
+    setEvaluating(true);
     try {
       const r = await call<{ opened: number; resolved: number; open: number }>('evaluatePolicies');
       toast.success(
@@ -185,7 +185,7 @@ export function PoliciesView() {
     } catch (e) {
       toast.error(t('policies.evaluateFailed'), errorText(e));
     } finally {
-      setBusy(false);
+      setEvaluating(false);
     }
   };
 
@@ -231,11 +231,12 @@ export function PoliciesView() {
             onClick={() => void refresh()}
           />
           {!locked && data.data ? (
-            <Button isLoading={busy} onClick={() => void evaluate()}>
+            <Button isLoading={evaluating} isDisabled={evaluating} onClick={() => void evaluate()}>
               {t('policies.evaluateNow')}
             </Button>
           ) : null}
-          {!locked && data.data ? (
+          {/* R-3.2: with no policies the empty state carries the only "Add policy" CTA. */}
+          {!locked && data.data && data.data.policies.length > 0 ? (
             <Button appearance="primary" onClick={() => openForm()}>
               {t('policies.addPolicy')}
             </Button>
@@ -544,12 +545,12 @@ export function PoliciesView() {
               rowsPerPage={15}
               head={{
                 cells: [
-                  { key: 'actor', content: t('policies.colActor') },
-                  { key: 'where', content: t('policies.colSpacePermission') },
-                  { key: 'why', content: t('policies.colWhy') },
-                  { key: 'status', content: t('policies.colStatus') },
-                  { key: 'issue', content: t('policies.colWorkItem') },
-                  { key: 'seen', content: t('policies.colLastSeen') },
+                  { key: 'actor', content: t('policies.colActor'), width: 20 },
+                  { key: 'where', content: t('policies.colSpacePermission'), width: 15 },
+                  { key: 'why', content: t('policies.colWhy'), width: 30 },
+                  { key: 'status', content: t('policies.colStatus'), width: 11 },
+                  { key: 'issue', content: t('policies.colWorkItem'), width: 12 },
+                  { key: 'seen', content: t('policies.colLastSeen'), width: 12 },
                   { key: 'act', content: <ActionsHeader /> },
                 ],
               }}
@@ -578,11 +579,13 @@ export function PoliciesView() {
                   {
                     key: 'why',
                     content: (
-                      <LinkButton onClick={() => openWhy(v, names.get(v.policyId) ?? '')}>
-                        {v.why.paths[0]
-                          ? `${permissionLabel(v.why.paths[0].permission)}: ${v.why.paths[0].path}`
-                          : t('policies.showWhy')}
-                      </LinkButton>
+                      <div className="policies-why">
+                        <LinkButton onClick={() => openWhy(v, names.get(v.policyId) ?? '')}>
+                          {v.why?.paths?.[0]
+                            ? `${permissionLabel(v.why.paths[0].permission)}: ${v.why.paths[0].path}`
+                            : t('policies.showWhy')}
+                        </LinkButton>
+                      </div>
                     ),
                   },
                   {
@@ -687,7 +690,7 @@ function WhyBody({ v }: { v: Violation }) {
           })}
         </Text>
         <PathList paths={whyLines(v)} />
-        {v.why.partial ? (
+        {v.why?.partial ? (
           <SectionMessage appearance="warning">
             <Text as="p">{t('policies.whyPartial')}</Text>
           </SectionMessage>
@@ -986,7 +989,10 @@ function WorkItemsForm({ initial, onSaved }: { initial: WorkItems | null; onSave
           <Textfield
             id={id}
             value={w.projectKey}
-            onChange={(e) => setW((x) => ({ ...x, projectKey: e.currentTarget.value }))}
+            onChange={(e) => {
+              const value = e.currentTarget.value;
+              setW((x) => ({ ...x, projectKey: value }));
+            }}
           />
         )}
       </FormField>
@@ -995,7 +1001,10 @@ function WorkItemsForm({ initial, onSaved }: { initial: WorkItems | null; onSave
           <Textfield
             id={id}
             value={w.issueType}
-            onChange={(e) => setW((x) => ({ ...x, issueType: e.currentTarget.value }))}
+            onChange={(e) => {
+              const value = e.currentTarget.value;
+              setW((x) => ({ ...x, issueType: value }));
+            }}
           />
         )}
       </FormField>
