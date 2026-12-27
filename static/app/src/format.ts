@@ -387,6 +387,32 @@ export function dateExamples(locale = getFormatLocale()): { numeric: string; wri
   };
 }
 
+/**
+ * Placeholder for an empty DateField, in the user's locale order: "MM/DD/YYYY" (en-US),
+ * "DD/MM/YYYY" (en-GB, pl-PL), "YYYY/MM/DD" (ja-JP). Without a placeholder Atlaskit DatePicker
+ * shows its built-in sample date 2/18/1993 (E2E 2026-12-27).
+ */
+export function datePlaceholder(locale = getFormatLocale()): string {
+  try {
+    const parts = new Intl.DateTimeFormat(locale, {
+      timeZone: 'UTC',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      numberingSystem: 'latn',
+    }).formatToParts(Date.UTC(2026, 9, 27));
+    const text = parts
+      .map((p) =>
+        p.type === 'year' ? 'YYYY' : p.type === 'month' ? 'MM' : p.type === 'day' ? 'DD' : p.value,
+      )
+      .join('')
+      .replace(/[\u200e\u200f\u061c]/g, '');
+    return /YYYY/.test(text) && /MM/.test(text) && /DD/.test(text) ? text : 'YYYY-MM-DD';
+  } catch {
+    return 'YYYY-MM-DD';
+  }
+}
+
 /** ISO date (YYYY-MM-DD) in the Jira locale: "Oct 27, 2026" (en-US). A calendar day, no zone shift. */
 export function formatIsoDate(iso: string | null | undefined, locale = getFormatLocale()): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');

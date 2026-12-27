@@ -373,7 +373,8 @@ export function ChangesView() {
           key={label}
           label={label}
           options={opts}
-          value={value ? opts.find((o) => o.value === value) : null}
+          // The default "" is the "All" option: a falsy check left the Select blank (E2E 2026-12-27).
+          value={opts.find((o) => o.value === value) ?? ALL}
           onChange={(o) => set(o?.value ?? '')}
           size="narrow"
         />

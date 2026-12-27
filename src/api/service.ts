@@ -31,6 +31,7 @@ import {
   listNotices,
   type Notice,
 } from '../db/notices';
+import { dedupeReviewReminders, reminderGroupIds } from '../domain/reviewReminders';
 import { capAlerts, evaluateAlerts, sanitizeAlertRules } from '../engine/alerts';
 import {
   decide,
@@ -1815,13 +1816,16 @@ export async function projectMyAssignment(
   access: 'assignee' | 'site-admin' | 'not-assigned',
   canStart = false,
 ) {
-  const notices = await listNotices({
+  // Read a wide page, then show at most one reminder banner per review (daily overdue notices
+  // and the due-in-7/3/1 reminders otherwise stack up for the same review).
+  const noticeRows = await listNotices({
     audience: 'project',
     projectId,
     status: 'undismissed',
     page: 1,
-    pageSize: 20,
+    pageSize: 200,
   });
+  const notices = { ...noticeRows, items: dedupeReviewReminders(noticeRows.items).slice(0, 20) };
   if (access === 'not-assigned') {
     return {
       access,
@@ -2024,8 +2028,10 @@ export async function projectDismissNotice(projectId: string, accountId: string,
     page: 1,
     pageSize: 200,
   });
-  if (!list.items.some((n) => n.id === id)) throw new BadRequest('Notice not found');
-  await dismissNotices([id], accountId);
+  const target = list.items.find((n) => n.id === id);
+  if (!target) throw new BadRequest('Notice not found');
+  // Dismissing a deduplicated reminder dismisses every duplicate of that review too.
+  await dismissNotices(reminderGroupIds(target, list.items), accountId);
   await audit(accountId, 'notice.dismissed', String(id), { projectId });
   return { ok: true };
 }

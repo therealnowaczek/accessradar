@@ -612,6 +612,10 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
   // Advanced only: sign-off, hash chain and Verify. Signed reviews stay readable on Standard.
   const chainLocked =
     Boolean(status.data) && status.data?.edition?.features?.signatureChain === false;
+  // Advanced only: the evidence pack (PDF button and JSON menu item). The server refuses it on
+  // Standard. CSV, PDF, Markdown and JSON exports of the review itself stay available.
+  const evidenceLocked =
+    Boolean(status.data) && status.data?.edition?.features?.evidencePack === false;
   const [drawer, setDrawer] = useState<DrawerLevel[]>([]);
   const [confirmDialog, confirm] = useConfirm();
   const [query, setQuery] = useState('');
@@ -867,7 +871,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
               })
             }
             extraItems={
-              d?.review.status === 'signed'
+              d?.review.status === 'signed' && !evidenceLocked
                 ? [
                     {
                       label: t('reviews.evidencePackJson'),
@@ -896,7 +900,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
               {t('reviews.delete')}
             </Button>
           ) : null}
-          {signed ? (
+          {signed && !evidenceLocked ? (
             <Button
               appearance="primary"
               onClick={() =>

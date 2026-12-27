@@ -173,7 +173,13 @@ export function ProjectReviewView() {
               </SectionMessageAction>
             }
           >
-            {n.body ? <Text as="p">{trServer(n.body)}</Text> : null}
+            {n.kind === 'reminder' || n.kind === 'overdue' ? (
+              // The stored body says "Open the Access review page in space settings", but this
+              // banner is rendered on that very page.
+              <Text as="p">{t('projectReview.reminderHere')}</Text>
+            ) : n.body ? (
+              <Text as="p">{trServer(n.body)}</Text>
+            ) : null}
           </SectionMessage>
         ))}
 
