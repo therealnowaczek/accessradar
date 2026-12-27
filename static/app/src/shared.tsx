@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { snapshotStatLabel } from './snapshotStats';
 import { trServer } from './i18n/server';
 import EmptyState from '@atlaskit/empty-state';
 import { createContext, useCallback, useContext, type ReactNode } from 'react';
@@ -141,7 +142,7 @@ export function SnapshotProgress({ active }: { active: Snapshot }) {
           </Text>
           {counts.length ? (
             <Text as="p" color="color.text.subtle">
-              {counts.map(([k, n]) => `${n} ${k}`).join(' · ')}
+              {counts.map(([k, n]) => `${n} ${snapshotStatLabel(k)}`).join(' · ')}
             </Text>
           ) : null}
         </Stack>

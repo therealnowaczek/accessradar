@@ -27,6 +27,7 @@ import Tooltip from '@atlaskit/tooltip';
 import { DatePicker } from '@atlaskit/datetime-picker';
 import {
   dateError,
+  datePlaceholder,
   formatIsoDate,
   getFormatLocale,
   isInvalidDateText,
@@ -451,6 +452,8 @@ export function DateField({
           if (e.key === 'Enter') check(e.target);
         }}
       >
+        {/* Atlaskit shows its sample date 2/18/1993 when placeholder is omitted; the format hint stays in the helper text (aria-describedby). */}
+        {/* eslint-disable-next-line @atlaskit/design-system/no-placeholder */}
         <DatePicker
           id={id}
           value={value}
@@ -460,6 +463,7 @@ export function DateField({
           }}
           onBlur={(e: { target: EventTarget | null }) => check(e.target)}
           locale={locale}
+          placeholder={datePlaceholder(locale)}
           formatDisplayLabel={(iso) => formatIsoDate(iso, locale)}
           isInvalid={invalid}
           aria-describedby={

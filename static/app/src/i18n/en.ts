@@ -1000,6 +1000,10 @@ export const en = {
   'snapshots.statAppRole': 'Applications',
   'snapshots.statAppRoleGroup': 'Application access groups',
   'snapshots.statPerson': 'People and app accounts',
+  'snapshots.statActiveHumans': 'Active people (excluding app accounts and inactive)',
+  'snapshots.statProjectsDone': 'Spaces read',
+  'snapshots.statGroupsDone': 'Groups read',
+  'snapshots.statGroupTargets': 'Groups to read',
   'snapshots.triggerManual': 'Manual',
   'snapshots.triggerScheduled': 'Scheduled',
   'snapshots.triggerOnboarding': 'First snapshot',
@@ -1097,6 +1101,8 @@ export const en = {
   'reviews.showRecheck': 'Show items to recheck',
   'projectReview.recheckBody':
     'Access changed in a later snapshot after these decisions were made. Decide them again against the current access. The review cannot be submitted until then.',
+  'projectReview.reminderHere':
+    'Review the items on this page and submit the review when every item has a decision.',
   'groups.tracked': 'Tracked',
   'groups.trackedFilter': 'Tracked groups',
   'groups.tracking': 'Tracking',

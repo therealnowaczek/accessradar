@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { snapshotStatLabel } from '../snapshotStats';
 import EmptyState from '@atlaskit/empty-state';
 import { useEffect, useState } from 'react';
 import { Inline, Stack, Text } from '@atlaskit/primitives';
@@ -26,42 +27,6 @@ import {
 import { Details, ErrorState, LinkButton, PageFrame, PageHeader, staleNotice } from '../ui';
 import { DetailsPhantom, SkeletonRoot } from '../skeletons';
 import { SkeletonTable } from '../skeletonTable';
-
-const STAT_LABEL: Record<string, string> = {
-  get project() {
-    return t('snapshots.statProject');
-  },
-  get scheme() {
-    return t('snapshots.statScheme');
-  },
-  get grant() {
-    return t('snapshots.statGrant');
-  },
-  get role() {
-    return t('snapshots.statRole');
-  },
-  get role_actor() {
-    return t('snapshots.statRoleActor');
-  },
-  get group() {
-    return t('snapshots.statGroup');
-  },
-  get group_access() {
-    return t('snapshots.statGroupAccess');
-  },
-  get group_member() {
-    return t('snapshots.statGroupMember');
-  },
-  get app_role() {
-    return t('snapshots.statAppRole');
-  },
-  get app_role_group() {
-    return t('snapshots.statAppRoleGroup');
-  },
-  get person() {
-    return t('snapshots.statPerson');
-  },
-};
 
 const TRIGGER: Record<string, string> = {
   get manual() {
@@ -318,7 +283,7 @@ function SnapshotDrawer({ seq }: { seq: number }) {
         <Section title={t('snapshots.contents')}>
           <Details
             rows={Object.entries(s.stats).map(([k, v]) => [
-              STAT_LABEL[k] ?? k,
+              snapshotStatLabel(k),
               v.toLocaleString(getFormatLocale()),
             ])}
           />
