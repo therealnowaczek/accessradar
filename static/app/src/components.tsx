@@ -43,6 +43,20 @@ const sectionStyles = xcss({
   // The page/drawer header already draws a separator; the first section must not stack a second one.
   ':first-child': { paddingBlockStart: 'space.0', borderBlockStartStyle: 'none' },
 });
+/**
+ * Bordered section card (R-8.1b, v2.0): 1px color.border, radius.large, raised surface, 16px padding.
+ * Replaces the flat top-separator section on Overview.
+ */
+const sectionCardStyles = xcss({
+  padding: 'space.200',
+  borderWidth: 'border.width',
+  borderStyle: 'solid',
+  borderColor: 'color.border',
+  borderRadius: 'radius.large',
+  backgroundColor: 'elevation.surface.raised',
+  minWidth: '0',
+  height: '100%',
+});
 const hashStyles = xcss({ wordBreak: 'break-all' });
 
 export function SubjectCell({
@@ -458,16 +472,19 @@ export function Section({
   title,
   description,
   action,
+  card = false,
   children,
 }: {
   /** Omit only when the content brings its own header. */
   title?: string;
   description?: string;
   action?: ReactNode;
+  /** Render as a bordered section card (R-8.1b) instead of the flat top-separator section. */
+  card?: boolean;
   children: ReactNode;
 }) {
   return (
-    <Box as="section" xcss={sectionStyles}>
+    <Box as="section" xcss={card ? sectionCardStyles : sectionStyles}>
       <Stack space="space.200">
         {title ? <SectionHeader title={title} description={description} action={action} /> : null}
         {children}

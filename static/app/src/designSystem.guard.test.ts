@@ -343,6 +343,242 @@ const hits = (filter: (path: string) => boolean, pattern: RegExp) =>
 const isTsx = (p: string) => p.endsWith('.tsx');
 const isScript = (p: string) => /\.tsx?$/.test(p);
 
+// ---------------------------------------------------------------------------------------------
+// Design Language v2.0 (layout-standard.md 12.1, checklist points 10-15):
+// 21. manifest.yml declares permissions.content.styles: [unsafe-inline] (point 10);
+// 22. no [role='dialog'] CSS rule that does not exclude the @atlaskit/drawer nav overlay (point 11);
+// 23. every <DatePicker has an explicit placeholder prop (point 12, R-6.7);
+// 24. the 12 canonical locales exist with identical keys, and no language switcher (point 13);
+// 25. no mode/status/edition lozenge in PageHeader (R-3.9) and no leading icons (elemBefore)
+//     on sidebar items (R-2.7) (point 14);
+// 26. no user-facing chronological SQL list sorted only by an auto-increment id DESC (point 15,
+//     R-15.1), unless allowlisted with a why.
+// ---------------------------------------------------------------------------------------------
+const REPO = join(ROOT, '../../..');
+const MANIFEST = readFileSync(join(REPO, 'manifest.yml'), 'utf8');
+
+function walk(dir: string, pattern: RegExp): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    if (name === 'node_modules' || name === 'dist') return [];
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return walk(path, pattern);
+    return pattern.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
+  });
+}
+const stripComments = (text: string) =>
+  text
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
+
+/** v2.0 point 10: Forge CSP strips Atlaskit runtime styles without unsafe-inline styles. */
+export function findMissingUnsafeInlineStyles(manifest: string): string[] {
+  const lines = manifest.split('\n');
+  const start = lines.findIndex((l) => /^permissions:\s*$/.test(l));
+  if (start < 0) return ['manifest.yml: no permissions block'];
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^\S/.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  const block = lines.slice(start + 1, end);
+  const content = block.findIndex((l) => /^ {2}content:\s*$/.test(l));
+  if (content < 0) return ['manifest.yml: permissions.content missing'];
+  const rest = block.slice(content + 1);
+  const stop = rest.findIndex((l) => /^ {2}\S/.test(l));
+  const contentBlock = (stop < 0 ? rest : rest.slice(0, stop)).join('\n');
+  const inline = /styles:\s*\[\s*['"]?unsafe-inline['"]?\s*\]/.test(contentBlock);
+  const listItem = /styles:\s*\n\s*-\s*['"]?unsafe-inline['"]?/.test(contentBlock);
+  return inline || listItem
+    ? []
+    : ['manifest.yml: permissions.content.styles must include unsafe-inline'];
+}
+
+/** v2.0 point 11: a [role='dialog'] rule must exclude the nav drawer (R-2.6b). */
+export function findUnscopedDialogRules(list: Source[]): string[] {
+  const out: string[] = [];
+  for (const s of list.filter((x) => x.path.endsWith('.css'))) {
+    const re = /([^{}]*\[role\s*=\s*['"]?dialog['"]?\][^{}]*)\{/g;
+    for (const m of s.text.matchAll(re)) {
+      const bad = m[1]
+        .split(',')
+        .filter(
+          (p) =>
+            /\[role\s*=\s*['"]?dialog['"]?\]/.test(p) &&
+            !/:not\([^)]*(?:drawer|nav-drawer)[^)]*\)/i.test(p),
+        );
+      if (bad.length) out.push(s.path + ': ' + bad.map((b) => b.trim()).join(', '));
+    }
+  }
+  return out;
+}
+
+/** Opening tags of <Name ...>, tolerating nested braces and quoted strings. */
+function openingTags(text: string, name: string): string[] {
+  const out: string[] = [];
+  const re = new RegExp('<' + name + '\\b', 'g');
+  for (const m of text.matchAll(re)) {
+    let depth = 0;
+    let quote = '';
+    for (let i = m.index! + m[0].length; i < text.length; i++) {
+      const c = text[i];
+      if (quote) {
+        if (c === quote) quote = '';
+        continue;
+      }
+      if (c === '"' || c === "'" || c === '`') quote = c;
+      else if (c === '{') depth++;
+      else if (c === '}') depth--;
+      else if (c === '>' && depth === 0) {
+        out.push(text.slice(m.index!, i + 1));
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** v2.0 point 12: every DatePicker passes placeholder (otherwise Atlaskit shows 2/18/1993). */
+export function findDatePickersWithoutPlaceholder(list: Source[]): string[] {
+  return list
+    .filter((s) => s.path.endsWith('.tsx'))
+    .flatMap((s) =>
+      openingTags(s.text, 'DatePicker')
+        .filter((tag) => !/\bplaceholder\s*=/.test(tag))
+        .map((tag) => s.path + ': ' + tag.replace(/\s+/g, ' ').slice(0, 80)),
+    );
+}
+
+const CANONICAL_LOCALES = [
+  'en',
+  'de',
+  'ja',
+  'fr',
+  'es',
+  'pt-BR',
+  'pl',
+  'ko',
+  'it',
+  'nl',
+  'zh-CN',
+  'zh-TW',
+];
+const LOCALE_FILE: Record<string, string> = {
+  en: 'en',
+  de: 'de-DE',
+  ja: 'ja-JP',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  'pt-BR': 'pt-BR',
+  pl: 'pl-PL',
+  ko: 'ko-KR',
+  it: 'it-IT',
+  nl: 'nl-NL',
+  'zh-CN': 'zh-CN',
+  'zh-TW': 'zh-TW',
+};
+
+/** v2.0 point 13: all 12 canonical locales present with exactly the English keys. */
+export function findLocaleParityIssues(
+  english: Record<string, string>,
+  catalogs: Record<string, Record<string, string> | null>,
+): string[] {
+  const out: string[] = [];
+  const enKeys = Object.keys(english);
+  for (const locale of CANONICAL_LOCALES) {
+    if (locale === 'en') continue;
+    const cat = catalogs[locale];
+    if (!cat) {
+      out.push(locale + ': missing catalog');
+      continue;
+    }
+    const keys = new Set(Object.keys(cat));
+    const missing = enKeys.filter((k) => !keys.has(k));
+    const extra = [...keys].filter((k) => !(k in english));
+    if (missing.length)
+      out.push(locale + ': missing ' + missing.length + ' keys, e.g. ' + missing[0]);
+    if (extra.length) out.push(locale + ': unknown ' + extra.length + ' keys, e.g. ' + extra[0]);
+  }
+  return out;
+}
+
+function loadCatalogs() {
+  const dir = join(ROOT, 'i18n/locales');
+  const present = new Set(readdirSync(dir));
+  const catalogs: Record<string, Record<string, string> | null> = {};
+  for (const locale of CANONICAL_LOCALES) {
+    const file = LOCALE_FILE[locale] + '.json';
+    catalogs[locale] = present.has(file) ? JSON.parse(readFileSync(join(dir, file), 'utf8')) : null;
+  }
+  return catalogs;
+}
+
+const STATUS_BADGE = /<(?:Lozenge|Pill|Badge|AdvancedBadge)\b/;
+
+/**
+ * PageHeader status badges that are the workflow state of one opened record (not an app mode,
+ * posture or edition). Counted per file; a new badge in the same file still fails.
+ */
+const PAGE_HEADER_STATUS_ALLOWLIST: Record<string, { count: number; why: string }> = {
+  'views/ReviewsView.tsx': {
+    count: 1,
+    why: 'Review detail header shows the lifecycle state (open / signed) of that one review record, not an app mode, posture or edition badge.',
+  },
+};
+
+/** v2.0 point 14a: no status/mode/edition lozenge passed to PageHeader (R-3.9). */
+export function findPageHeaderStatusBadges(
+  list: Source[],
+  allow: Record<string, { count: number; why: string }> = PAGE_HEADER_STATUS_ALLOWLIST,
+): string[] {
+  const out: string[] = [];
+  for (const s of list.filter((x) => x.path.endsWith('.tsx'))) {
+    const hits = openingTags(s.text, 'PageHeader').filter(
+      (tag) => /\bstatus\s*=/.test(tag) && STATUS_BADGE.test(tag),
+    ).length;
+    const allowed = allow[s.path]?.count ?? 0;
+    if (hits > allowed)
+      out.push(s.path + ': ' + hits + ' PageHeader status badges (allowed ' + allowed + ')');
+  }
+  return out;
+}
+
+/** v2.0 point 14b: sidebar items are text-only; only the ADS collapse placeholder is allowed. */
+export function findSidebarItemIcons(list: Source[]): string[] {
+  return list
+    .filter((s) => /Nav\.tsx$/.test(s.path))
+    .flatMap((s) =>
+      [...s.text.matchAll(/\belemBefore\s*=\s*\{([^}]*)\}/g)]
+        .filter((m) => m[1].trim() !== 'COLLAPSE_ELEM_BEFORE')
+        .map((m) => s.path + ': elemBefore={' + m[1].trim() + '}'),
+    );
+}
+
+/** Queries sorted only by an auto-increment id that are not user-facing chronological lists. */
+const ID_ORDER_ALLOWLIST: Record<string, { count: number; why: string }> = {};
+
+/** v2.0 point 15: ORDER BY [alias.]id DESC as the only sort key (R-15.1). */
+export function findIdOnlyChronologicalSorts(
+  list: Source[],
+  allow: Record<string, { count: number; why: string }> = ID_ORDER_ALLOWLIST,
+): string[] {
+  const out: string[] = [];
+  for (const s of list.filter((x) => /\.tsx?$/.test(x.path))) {
+    const hits = [...s.text.matchAll(/ORDER\s+BY\s+(?:[A-Za-z_]\w*\.)?id\s+DESC\b(?!\s*,)/gi)];
+    const allowed = allow[s.path]?.count ?? 0;
+    if (hits.length > allowed)
+      out.push(s.path + ': ' + hits.length + ' id-only DESC sorts (allowed ' + allowed + ')');
+  }
+  return out;
+}
+
+const serverSources: Source[] = walk(join(REPO, 'src'), /\.tsx?$/).map((path) => ({
+  path: relative(REPO, path),
+  text: stripComments(readFileSync(path, 'utf8')),
+}));
+
 describe('design system guard (Radrly layout standard)', () => {
   it('scans the UI sources', () => {
     expect(sources.length).toBeGreaterThan(10);
@@ -619,6 +855,125 @@ describe('design system guard (Radrly layout standard)', () => {
     expect(
       findOwnSurfaces(src('AdminNav.tsx', '<Drawer isOpen width="narrow" label="Nav">')),
     ).toHaveLength(0);
+  });
+  describe('Design Language v2.0 (12.1 points 10-15)', () => {
+    it('21. manifest.yml declares permissions.content.styles: [unsafe-inline]', () => {
+      expect(findMissingUnsafeInlineStyles(MANIFEST)).toEqual([]);
+    });
+    it('22. no [role=dialog] CSS rule without excluding the nav drawer', () => {
+      expect(findUnscopedDialogRules(sources)).toEqual([]);
+    });
+    it('23. every DatePicker has an explicit placeholder', () => {
+      expect(findDatePickersWithoutPlaceholder(sources)).toEqual([]);
+    });
+    it('24. ships the 12 canonical locales with identical keys and no language switcher', async () => {
+      const { en } = await import('./i18n/en');
+      expect(findLocaleParityIssues(en, loadCatalogs())).toEqual([]);
+      expect(findLanguagePicker(sources)).toEqual([]);
+    });
+    it('25. no status lozenge in PageHeader and no leading icons on sidebar items', () => {
+      expect(findPageHeaderStatusBadges(sources)).toEqual([]);
+      for (const [file, entry] of Object.entries(PAGE_HEADER_STATUS_ALLOWLIST)) {
+        expect(entry.why.length, file).toBeGreaterThan(10);
+        const stale = findPageHeaderStatusBadges(
+          sources.filter((x) => x.path === file),
+          {},
+        );
+        expect(stale.length, 'stale allowlist entry ' + file).toBe(entry.count ? 1 : 0);
+      }
+      expect(findSidebarItemIcons(sources)).toEqual([]);
+    });
+    it('26. no chronological SQL list sorted only by auto-increment id DESC (R-15.1)', () => {
+      expect(findIdOnlyChronologicalSorts(serverSources)).toEqual([]);
+      for (const [file, entry] of Object.entries(ID_ORDER_ALLOWLIST)) {
+        expect(entry.why.length, file).toBeGreaterThan(10);
+        const hits = [
+          ...(serverSources.find((s) => s.path === file)?.text ?? '').matchAll(
+            /ORDER\s+BY\s+(?:[A-Za-z_]\w*\.)?id\s+DESC\b(?!\s*,)/gi,
+          ),
+        ];
+        expect(hits.length, 'stale allowlist entry ' + file).toBe(entry.count);
+      }
+    });
+
+    it('detects the v2.0 patterns it guards against (points 10-15)', () => {
+      const src = (path: string, text: string) => [{ path, text }];
+      expect(
+        findMissingUnsafeInlineStyles('permissions:\n  scopes:\n    - read:jira-work\n'),
+      ).toHaveLength(1);
+      expect(
+        findMissingUnsafeInlineStyles(
+          'permissions:\n  content:\n    styles:\n      - unsafe-inline\napp:\n  id: x\n',
+        ),
+      ).toEqual([]);
+      expect(
+        findMissingUnsafeInlineStyles('permissions:\n  content:\n    styles: [unsafe-inline]\n'),
+      ).toEqual([]);
+      expect(
+        findMissingUnsafeInlineStyles('permissions:\n  scopes:\n    - unsafe-inline\n'),
+      ).toHaveLength(1);
+
+      expect(findUnscopedDialogRules(src('a.css', "[role='dialog'] { width: 1px; }"))).toHaveLength(
+        1,
+      );
+      expect(
+        findUnscopedDialogRules(
+          src('a.css', "[role='dialog']:not([data-testid='app-nav-drawer']) { width: 1px; }"),
+        ),
+      ).toEqual([]);
+
+      expect(
+        findDatePickersWithoutPlaceholder(src('a.tsx', '<DatePicker value={v} />')),
+      ).toHaveLength(1);
+      expect(
+        findDatePickersWithoutPlaceholder(
+          src('a.tsx', '<DatePicker onChange={(e) => f(e > 1)} placeholder={p} />'),
+        ),
+      ).toEqual([]);
+
+      expect(findLocaleParityIssues({ a: '1', b: '2' }, { de: { a: '1' } })).not.toHaveLength(0);
+      const full = Object.fromEntries(
+        CANONICAL_LOCALES.filter((l) => l !== 'en').map((l) => [l, { a: '1' }]),
+      );
+      expect(findLocaleParityIssues({ a: '1' }, full)).toEqual([]);
+      expect(findLocaleParityIssues({ a: '1' }, { ...full, pl: null })).toContain(
+        'pl: missing catalog',
+      );
+
+      expect(
+        findPageHeaderStatusBadges(
+          src('a.tsx', '<PageHeader title="x" status={<Pill>On</Pill>} />'),
+        ),
+      ).toHaveLength(1);
+      expect(findPageHeaderStatusBadges(src('a.tsx', '<PageHeader title="x" />'))).toEqual([]);
+      expect(
+        findSidebarItemIcons(src('AdminNav.tsx', '<ButtonMenuItem elemBefore={<Icon />} />')),
+      ).toHaveLength(1);
+      expect(
+        findSidebarItemIcons(
+          src('AdminNav.tsx', '<ButtonMenuItem elemBefore={COLLAPSE_ELEM_BEFORE} />'),
+        ),
+      ).toEqual([]);
+
+      expect(
+        findIdOnlyChronologicalSorts(
+          src('db/a.ts', 'SELECT * FROM t ORDER BY id DESC LIMIT 5'),
+          {},
+        ),
+      ).toHaveLength(1);
+      expect(
+        findIdOnlyChronologicalSorts(src('db/a.ts', 'SELECT * FROM t ORDER BY a.id DESC'), {}),
+      ).toHaveLength(1);
+      expect(
+        findIdOnlyChronologicalSorts(
+          src('db/a.ts', 'SELECT * FROM t ORDER BY at DESC, id DESC'),
+          {},
+        ),
+      ).toEqual([]);
+      expect(
+        findIdOnlyChronologicalSorts(src('db/a.ts', 'SELECT * FROM t ORDER BY id LIMIT 5'), {}),
+      ).toEqual([]);
+    });
   });
 });
 

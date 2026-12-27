@@ -135,6 +135,7 @@ export function OverviewView() {
           <HeadingPhantom />
           <MetricGridPhantom count={5} />
           <Section
+            card
             title={t('overview.riskIndicators')}
             description={t('overview.signalsWorthCheckingInTheNext')}
           >
@@ -144,14 +145,16 @@ export function OverviewView() {
             />
           </Section>
           <Section
+            card
             title={t('overview.changesSinceThePreviousSnapshot')}
             description={t('overview.keyPermissionsOnlyOpenChangesFor')}
             action={<Phantom width={112} height={32} />}
           >
             <MetricGridPhantom count={2} />
           </Section>
-          <DigestSectionPhantom />
+          <DigestSectionPhantom card />
           <Section
+            card
             title={t('overview.accessReviews')}
             description={t('overview.periodicReviewsWithSignOffAnd')}
             action={<Phantom width={112} height={32} />}
@@ -306,6 +309,7 @@ export function OverviewView() {
               </MetricGrid>
             ) : null}
             <Section
+              card
               title={t('overview.riskIndicators')}
               description={t('overview.signalsWorthCheckingInTheNext')}
             >
@@ -358,6 +362,7 @@ export function OverviewView() {
               )}
             </Section>
             <Section
+              card
               title={t('overview.changesSinceThePreviousSnapshot')}
               description={t('overview.keyPermissionsOnlyOpenChangesFor')}
               action={<Button onClick={() => go('changes')}>{t('overview.openChanges')}</Button>}
@@ -383,8 +388,9 @@ export function OverviewView() {
             </Section>
           </>
         )}
-        <DigestCard />
+        <DigestCard card />
         <Section
+          card
           title={t('overview.accessReviews')}
           description={t('overview.periodicReviewsWithSignOffAnd')}
           action={<Button onClick={() => go('reviews')}>{t('overview.openReviews')}</Button>}
