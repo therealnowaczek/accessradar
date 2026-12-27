@@ -29,7 +29,6 @@ import { navItem } from '../routes';
 import { useApp } from '../shared';
 import { useToast } from '../Toast';
 import {
-  AdvancedBadge,
   Details,
   ErrorState,
   FormField,
@@ -39,8 +38,6 @@ import {
   PlanNote,
   RadioField,
   ToggleField,
-  DividedListItem,
-  DividedList,
   staleNotice,
 } from '../ui';
 import { DetailsPhantom, LinesPhantom, Phantom, SkeletonRoot } from '../skeletons';
@@ -629,12 +626,8 @@ export function SettingsView() {
           />
         ) : !v || !s ? (
           <SkeletonRoot>
-            <Section
-              title={t('settings.edition')}
-              description={t('settings.whichAccessradarFeaturesThisSiteCan')}
-            >
-              <DetailsPhantom terms={[t('settings.edition'), t('settings.advanced')]} />
-            </Section>
+            {/* Compact edition row (R-9.7): mirrors the loaded page. */}
+            <DetailsPhantom terms={[t('settings.edition')]} />
             {settingsSections().map(([title, description, terms]) => (
               <Section
                 key={title}
@@ -939,66 +932,6 @@ export function SettingsView() {
   );
 }
 
-const ADVANCED_FEATURES: Array<{
-  key: keyof EditionView['features'];
-  label: string;
-}> = [
-  {
-    key: 'customSchedules',
-    get label() {
-      return t('settings.dailyAndCustomSnapshotSchedules');
-    },
-  },
-  {
-    key: 'unlimitedHistory',
-    get label() {
-      return t('settings.unlimitedHistoryStandardKeeps90Days');
-    },
-  },
-  {
-    key: 'remediationVerification',
-    get label() {
-      return t('settings.remediationVerificationConfirmRevokesInThe');
-    },
-  },
-  {
-    key: 'delegatedReviews',
-    get label() {
-      return t('settings.reviewsDelegatedToSpaceOwnersSpace');
-    },
-  },
-  {
-    key: 'reviewCampaigns',
-    get label() {
-      return t('settings.recurringReviewCampaigns');
-    },
-  },
-  {
-    key: 'changeAlerts',
-    get label() {
-      return t('settings.changeAlertsNewAdminPublicGrant');
-    },
-  },
-  {
-    key: 'evidencePack',
-    get label() {
-      return t('settings.auditEvidencePackPdfAndJson');
-    },
-  },
-  {
-    key: 'signatureChain',
-    get label() {
-      return t('settings.signedReviewsSha256HashChain');
-    },
-  },
-  {
-    key: 'rovo',
-    get label() {
-      return t('settings.rovoAgentReadOnlyAnswersFrom');
-    },
-  },
-];
-
 const SOURCE_TEXT: Record<EditionView['source'], string> = {
   get env() {
     return t('settings.sourceEnv');
@@ -1037,65 +970,38 @@ function EditionSection({ edition, onChanged }: { edition: EditionView; onChange
       setBusy(false);
     }
   };
-  const rows: Array<[string, ReactNode]> = [
-    [
-      t('settings.edition'),
-      <Inline as="span" space="space.050" shouldWrap key="e">
-        <Pill tone={edition.edition === 'advanced' ? 'discovery' : 'neutral'}>
-          {edition.edition === 'advanced' ? t('settings.advanced') : t('settings.standard')}
-        </Pill>
-        <Text color="color.text.subtle">{SOURCE_TEXT[edition.source]}</Text>
-      </Inline>,
-    ],
-  ];
-  if (edition.canOverride === true) {
-    rows.push([
-      t('settings.override'),
-      // Development and staging only (canOverride); stored in KVS by setEditionOverride.
-      <Box key="o" xcss={detailsControlStyles}>
-        <Select
-          menuPosition="fixed"
-          inputId="edition-override"
-          aria-label={t('settings.editionOverride')}
-          isSearchable={false}
-          isDisabled={busy || edition.envOverride}
-          options={options}
-          value={options.find((o) => o.value === (edition.override ?? '')) ?? options[0]}
-          onChange={(o) => void change((o as Opt<string> | null)?.value ?? '')}
-        />
-      </Box>,
-    ]);
-  }
-  rows.push([
-    t('settings.advanced'),
-    <DividedList key="a">
-      {ADVANCED_FEATURES.map((f) => {
-        const soon = (edition.comingSoon ?? []).includes(f.key);
-        return (
-          <DividedListItem key={f.key}>
-            {f.label}{' '}
-            {soon ? (
-              <Pill tone="info">{t('settings.comingSoon')}</Pill>
-            ) : edition.features[f.key] ? (
-              <Pill tone="success">{t('settings.included')}</Pill>
-            ) : (
-              <AdvancedBadge />
-            )}
-          </DividedListItem>
-        );
-      })}
-    </DividedList>,
-  ]);
+  // R-9.7 (v2.0): one compact row with the current edition, its source and, on development and
+  // staging only (canOverride), the edition override. No edition feature matrix.
   return (
-    <Section
-      title={t('settings.edition')}
-      description={
-        edition.canOverride
-          ? t('settings.whichAccessradarFeaturesThisSiteCan2')
-          : t('settings.whichAccessradarFeaturesThisSiteCan')
-      }
-    >
-      <Details rows={rows} />
-    </Section>
+    <Details
+      rows={[
+        [
+          t('settings.edition'),
+          <Inline space="space.150" alignBlock="center" shouldWrap key="e">
+            <Inline as="span" space="space.050" alignBlock="center" shouldWrap>
+              <Pill tone={edition.edition === 'advanced' ? 'discovery' : 'neutral'}>
+                {edition.edition === 'advanced' ? t('settings.advanced') : t('settings.standard')}
+              </Pill>
+              <Text color="color.text.subtle">{SOURCE_TEXT[edition.source]}</Text>
+            </Inline>
+            {edition.canOverride === true ? (
+              // Stored in KVS by setEditionOverride.
+              <Box xcss={detailsControlStyles}>
+                <Select
+                  menuPosition="fixed"
+                  inputId="edition-override"
+                  aria-label={t('settings.editionOverride')}
+                  isSearchable={false}
+                  isDisabled={busy || edition.envOverride}
+                  options={options}
+                  value={options.find((o) => o.value === (edition.override ?? '')) ?? options[0]}
+                  onChange={(o) => void change((o as Opt<string> | null)?.value ?? '')}
+                />
+              </Box>
+            ) : null}
+          </Inline>,
+        ],
+      ]}
+    />
   );
 }

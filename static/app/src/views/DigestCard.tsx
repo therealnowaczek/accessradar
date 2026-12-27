@@ -36,9 +36,10 @@ function DigestPhantom() {
 }
 
 /** The whole digest section for page skeletons (Overview): real title, description and body. */
-export function DigestSectionPhantom() {
+export function DigestSectionPhantom({ card = false }: { card?: boolean }) {
   return (
     <Section
+      card={card}
       title={t('digest.title')}
       description={t('digest.description')}
       action={<Phantom width={112} height={32} />}
@@ -53,7 +54,14 @@ export function DigestSectionPhantom() {
  * 7 days, built by the weekly scheduled trigger. Real-time alerts stay Advanced; on Standard the
  * card ends with the Advanced note for them (`planNote={false}` where the page shows its own).
  */
-export function DigestCard({ planNote = true }: { planNote?: boolean }) {
+export function DigestCard({
+  planNote = true,
+  card = false,
+}: {
+  planNote?: boolean;
+  /** Bordered section card (R-8.1b), used on Overview. */
+  card?: boolean;
+}) {
   const { status } = useApp();
   const toast = useToast();
   const res = useCall<{ digest: WeeklyDigest | null }>('getWeeklyDigest');
@@ -192,6 +200,7 @@ export function DigestCard({ planNote = true }: { planNote?: boolean }) {
 
   return (
     <Section
+      card={card}
       title={t('digest.title')}
       description={t('digest.description')}
       action={
