@@ -10,6 +10,7 @@ export type ViewId =
   | 'changes'
   | 'reviews'
   | 'exceptions'
+  | 'policies'
   | 'alerts'
   | 'campaigns'
   | 'snapshots'
@@ -81,6 +82,13 @@ export const NAV: Array<{ group: string; items: NavItem[] }> = [
         label: 'Reviews',
         title: 'Access reviews',
         description: 'Periodic access reviews with sign-off and evidence export.',
+      },
+      {
+        id: 'policies',
+        label: 'Policies',
+        title: 'Access policies',
+        description:
+          'Expected-access rules for SOX and SOC 2, checked after every snapshot and daily, with the grant path behind each violation.',
       },
       {
         id: 'exceptions',

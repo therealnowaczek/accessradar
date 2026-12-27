@@ -105,6 +105,39 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   get 'rovo.action'() {
     return t('activity.labelRovoAction');
   },
+  get 'policy.created'() {
+    return t('activity.labelPolicyCreated');
+  },
+  get 'policy.updated'() {
+    return t('activity.labelPolicyUpdated');
+  },
+  get 'policy.deleted'() {
+    return t('activity.labelPolicyDeleted');
+  },
+  get 'policy.enabled'() {
+    return t('activity.labelPolicyEnabled');
+  },
+  get 'policy.disabled'() {
+    return t('activity.labelPolicyDisabled');
+  },
+  get 'policy.evaluated'() {
+    return t('activity.labelPolicyEvaluated');
+  },
+  get 'violation.acknowledged'() {
+    return t('activity.labelViolationAcknowledged');
+  },
+  get 'violation.open'() {
+    return t('activity.labelViolationOpen');
+  },
+  get 'violation.issue_created'() {
+    return t('activity.labelViolationIssueCreated');
+  },
+  get 'policy.work_items_saved'() {
+    return t('activity.labelPolicyWorkItemsSaved');
+  },
+  get 'policy.evidence_exported'() {
+    return t('activity.labelPolicyEvidenceExported');
+  },
   get export() {
     return t('activity.labelExport');
   },

@@ -383,6 +383,52 @@ export const MIGRATIONS: ReadonlyArray<[name: string, ddl: string]> = [
   ['v039_review_chain_ix', `CREATE UNIQUE INDEX uq_review_chain ON review (chain_seq)`],
   // Recheck (C5): fingerprint of the access a decision was last confirmed against.
   ['v040_review_item_ack', `ALTER TABLE review_item ADD COLUMN ack_fp CHAR(64) NULL`],
+  // Feature Parity Plus (Advanced): expected-access policy rules and their violations.
+  [
+    'v041_access_policy',
+    `CREATE TABLE IF NOT EXISTS access_policy (
+      id VARCHAR(36) NOT NULL PRIMARY KEY,
+      name VARCHAR(200) NOT NULL,
+      description VARCHAR(1000) NULL,
+      rule_type VARCHAR(32) NOT NULL,
+      severity VARCHAR(8) NOT NULL,
+      space_key VARCHAR(64) NULL,
+      permission_key VARCHAR(128) NULL,
+      target_account_id VARCHAR(128) NULL,
+      target_group_name VARCHAR(255) NULL,
+      allowed_groups_json TEXT NULL,
+      max_count INT NULL,
+      enabled TINYINT NOT NULL DEFAULT 1,
+      auto_create_issue TINYINT NOT NULL DEFAULT 0,
+      created_by VARCHAR(128) NOT NULL,
+      created_at BIGINT NOT NULL,
+      updated_at BIGINT NOT NULL
+    )`,
+  ],
+  [
+    'v042_policy_violation',
+    `CREATE TABLE IF NOT EXISTS policy_violation (
+      id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      policy_id VARCHAR(36) NOT NULL,
+      dedupe_key CHAR(64) NOT NULL,
+      snapshot_id INT NOT NULL,
+      status VARCHAR(16) NOT NULL,
+      actor_type VARCHAR(16) NOT NULL,
+      actor_key VARCHAR(160) NOT NULL,
+      actor_label VARCHAR(255) NOT NULL,
+      space_key VARCHAR(64) NULL,
+      permission_key VARCHAR(128) NULL,
+      why_json TEXT NOT NULL,
+      issue_key VARCHAR(64) NULL,
+      issue_created_at BIGINT NULL,
+      first_seen_at BIGINT NOT NULL,
+      last_seen_at BIGINT NOT NULL,
+      resolved_at BIGINT NULL,
+      UNIQUE KEY uq_violation_dedupe (dedupe_key),
+      KEY ix_violation_status (status, last_seen_at),
+      KEY ix_violation_policy (policy_id)
+    )`,
+  ],
 ];
 
 let runner: typeof migrationRunner | null = null;

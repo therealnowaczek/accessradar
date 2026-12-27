@@ -178,6 +178,32 @@ def('getAuditChanges', async (p, c) => {
   return auditChanges(Math.min(30, Math.max(1, Number(p?.days) || 7)));
 });
 def('logExport', (p, c) => svc.logExport(p, c.accountId));
+// Feature Parity Plus: expected-access policy rules and Jira work items (both Advanced).
+def('getPolicies', async (_p, c) => (await import('./api/policies')).policiesOverview(c.edition));
+def('savePolicy', async (p, c) =>
+  (await import('./api/policies')).policySave(p, c.accountId, c.edition),
+);
+def('togglePolicy', async (p, c) =>
+  (await import('./api/policies')).policyToggle(p, c.accountId, c.edition),
+);
+def('deletePolicy', async (p, c) =>
+  (await import('./api/policies')).policyDelete(p, c.accountId, c.edition),
+);
+def('evaluatePolicies', async (_p, c) =>
+  (await import('./api/policies')).policiesEvaluate(c.accountId, c.edition),
+);
+def('setViolationStatus', async (p, c) =>
+  (await import('./api/policies')).violationSetStatus(p, c.accountId, c.edition),
+);
+def('createViolationIssue', async (p, c) =>
+  (await import('./api/policies')).violationCreateIssue(p, c.accountId, c.edition),
+);
+def('savePolicyWorkItems', async (p, c) =>
+  (await import('./api/policies')).savePolicyWorkItems(p, c.accountId, c.edition),
+);
+def('getPolicyEvidence', async (p, c) =>
+  (await import('./api/policies')).policyEvidence(p, c.accountId, c.edition),
+);
 
 /** Dev-only spike: probes as interactive user + as app, and enqueues an offline-impersonation probe
  *  for the caller (accountId taken from the server-side context, never from the payload). */
@@ -377,6 +403,8 @@ export async function privacyHandler(_event?: unknown, context?: unknown) {
   return withLogContext(context, async () => {
     await push({ step: 'PRIVACY' });
     console.log('[privacy] report queued');
+    // Daily expected-access policy check (Advanced) against the latest snapshot, no new trigger.
+    await push({ step: 'POLICIES', policyTrigger: 'scheduled' }).catch(() => undefined);
     return { statusCode: 204 };
   });
 }
@@ -479,6 +507,17 @@ async function runCollectorEvent(event: AsyncEvent<CollectEvent>) {
     case 'ALERTS': {
       await ensureMigrated();
       if (Number.isInteger(body.seq)) await svc.runAlertsCheck(Number(body.seq));
+      return;
+    }
+    case 'POLICIES': {
+      await ensureMigrated();
+      // Advanced only; the service returns early on Standard.
+      await (
+        await import('./api/policies')
+      ).runPolicyEvaluation(
+        body.policyTrigger === 'snapshot' ? 'snapshot' : 'scheduled',
+        await backgroundEdition(),
+      );
       return;
     }
     case 'CAMPAIGN_RUN': {

@@ -325,3 +325,6 @@ permissions:
     read:project.component:jira:
       allowImpersonation: true
     report:personal-data: {}
+    # Optional Jira work items for policy violations (opt-in, off by default, Advanced).
+    # Jira REST only: no external egress, keeps Runs on Atlassian.
+    write:jira-work: {}

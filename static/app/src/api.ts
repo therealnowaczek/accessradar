@@ -338,6 +338,8 @@ export type EditionFeatures = {
   evidencePack: boolean;
   rovo: boolean;
   signatureChain: boolean;
+  policyRules: boolean;
+  jiraWorkItems: boolean;
 };
 
 /** Resolved on the server (env > saved override > license); the UI only shows or hides promos. */
