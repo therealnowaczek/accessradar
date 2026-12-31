@@ -546,11 +546,6 @@ label[id$='-toggle-label'] {
   }
 }
 
-[role='tablist'] [role='tab'][aria-selected='true'] {
-  --ds-text-selected: var(--ds-text-accent-purple);
-  --ds-border-selected: var(--ds-text-accent-purple);
-}
-
 .finding-split > :first-child {
   min-width: 0;
 }
