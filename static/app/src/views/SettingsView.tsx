@@ -1,10 +1,16 @@
-import { useState, type ReactNode } from 'react';
-import { Box, Inline, Stack, Text, xcss } from '@atlaskit/primitives';
-import Button from '@atlaskit/button/new';
+import { token } from '@atlaskit/tokens';
+import { OptionPicker } from '../OptionPicker';
+import { SectionChoice } from '../SectionChoice';
+import { EditForm } from '../EditForm';
+import { MultiChoice } from '../MultiChoice';
+import { Box } from '@atlaskit/primitives/compiled/box';
+import { cssMap } from '@atlaskit/css';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
+import { Inline, Stack, Text } from '@atlaskit/primitives';
+import Button from '@atlaskit/button/default/button';
 import { ErrorMessage } from '@atlaskit/form';
 import { RadioGroup } from '@atlaskit/radio';
 import SectionMessage from '@atlaskit/section-message';
-import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import {
   call,
@@ -15,12 +21,12 @@ import {
 } from '../api';
 import { Section } from '../components';
 import { useCall } from '../data';
-import { DrawerBody, DrawerFooter, LevelDrawer, type DrawerLevel } from '../Drawer';
+import { LevelSidePanel, type DrawerLevel } from '../Drawer';
 import {
   formatLocal,
   permissionLabel,
   SELECTABLE_PERMISSIONS,
-  formatLocalTime,
+  scheduleStart,
   timeZone,
   getFormatLocale,
 } from '../format';
@@ -62,11 +68,14 @@ function weekdayName(day: number): string {
   return t(keys[day - 1] ?? keys[0]);
 }
 
-/** Local wall-clock time of a UTC hour, for the schedule hint. */
-function localHour(hourUtc: number): string {
-  const d = new Date();
-  d.setUTCHours(hourUtc, 0, 0, 0);
-  return formatLocalTime(d.getTime());
+function localHour(hourUtc: number, weekday?: number) {
+  const { time, dayOffset } = scheduleStart(hourUtc, weekday);
+  if (!dayOffset) return time;
+  const day =
+    weekday === undefined
+      ? t(dayOffset < 0 ? 'settings.previousDay' : 'settings.nextDay')
+      : weekdayName(((weekday - 1 + dayOffset + 7) % 7) + 1);
+  return t('settings.localDayTime', { day, time });
 }
 
 /**
@@ -79,7 +88,7 @@ function scheduleText(s: Settings): string {
   const vars = {
     from: hh(s.hourUtc),
     to: hh(s.hourUtc + 1),
-    local: localHour(s.hourUtc),
+    local: localHour(s.hourUtc, s.frequency === 'weekly' ? s.weekday : undefined),
     zone: timeZone(),
   };
   return s.frequency === 'daily'
@@ -88,56 +97,6 @@ function scheduleText(s: Settings): string {
 }
 
 type Saver = (patch: Partial<Settings>, fallback?: 'me' | 'off') => Promise<void>;
-
-function EditForm({
-  children,
-  onSave,
-  onCancel,
-  dirty,
-}: {
-  children: ReactNode;
-  onSave: () => Promise<void>;
-  onCancel: () => void;
-  /** Save stays disabled until something changed (R-9.3). */
-  dirty: boolean;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  return (
-    <>
-      <DrawerBody>
-        <Stack space="space.150">
-          {children}
-          {error ? (
-            <SectionMessage appearance="error">
-              <Text as="p">{error}</Text>
-            </SectionMessage>
-          ) : null}
-        </Stack>
-      </DrawerBody>
-      <DrawerFooter onCancel={onCancel}>
-        <Button
-          appearance="primary"
-          isLoading={busy}
-          isDisabled={!dirty}
-          onClick={async () => {
-            setBusy(true);
-            setError('');
-            try {
-              await onSave();
-            } catch (e) {
-              setError(errorText(e));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {t('settings.save')}
-        </Button>
-      </DrawerFooter>
-    </>
-  );
-}
 
 function NumberField({
   label,
@@ -155,7 +114,7 @@ function NumberField({
   hint?: string;
 }) {
   // R-9.2: an out-of-range value is flagged inline under the field (the server still validates).
-  const invalid = !Number.isFinite(value) || value < min || value > max;
+  const invalid = !Number.isInteger(value) || value < min || value > max;
   return (
     <FormField
       label={label}
@@ -167,24 +126,29 @@ function NumberField({
         })
       }
     >
-      {(id) => (
+      {(id, helperId) => (
         <>
           <Textfield
+            isCompact
             id={id}
             type="number"
             min={min}
             max={max}
-            value={String(value)}
+            value={Number.isFinite(value) ? String(value) : ''}
+            aria-invalid={invalid}
+            aria-describedby={invalid ? id + '-error' : helperId}
             isInvalid={invalid}
-            onChange={(e) => onChange(Number((e.target as HTMLInputElement).value))}
+            onChange={(e) => onChange((e.target as HTMLInputElement).valueAsNumber)}
           />
           {invalid ? (
-            <ErrorMessage>
-              {t('settings.enterANumberBetween', {
-                min: min.toLocaleString(getFormatLocale()),
-                max: max.toLocaleString(getFormatLocale()),
-              })}
-            </ErrorMessage>
+            <Box id={id + '-error'}>
+              <ErrorMessage iconLabel={t('message.error')}>
+                {t('settings.wholeNumber', {
+                  min: min.toLocaleString(getFormatLocale()),
+                  max: max.toLocaleString(getFormatLocale()),
+                })}
+              </ErrorMessage>
+            </Box>
           ) : null}
         </>
       )}
@@ -208,7 +172,10 @@ function ScheduleForm({
   const [weekday, setWeekday] = useState(s.weekday);
   const hours: Opt<number>[] = Array.from({ length: 24 }, (_, h) => ({
     value: h,
-    label: t('settings.hourUtcLocal', { hour: hh(h), local: localHour(h) }),
+    label: t('settings.hourUtcLocal', {
+      hour: hh(h),
+      local: localHour(h, frequency === 'weekly' ? weekday : undefined),
+    }),
   }));
   const days: Opt<number>[] = Array.from({ length: 7 }, (_, i) => ({
     label: weekdayName(i + 1),
@@ -239,29 +206,37 @@ function ScheduleForm({
           {frequency === 'weekly' ? (
             <FormField label={t('settings.day')}>
               {(id) => (
-                <Select<Opt<number>>
-                  menuPosition="fixed"
+                <OptionPicker<Opt<number>>
+                  aria-label={t('settings.day')}
                   inputId={id}
                   options={days}
                   value={days.find((d) => d.value === weekday)}
                   onChange={(o) => o && setWeekday(o.value)}
-                  isSearchable={false}
                 />
               )}
             </FormField>
           ) : null}
           <FormField
             label={t('settings.startTime')}
-            helper={t('settings.pickAQuietHourCollectionShares')}
+            helper={
+              <>
+                {t('settings.localStart', {
+                  zone: timeZone(),
+                  local: localHour(hourUtc, frequency === 'weekly' ? weekday : undefined),
+                })}{' '}
+                {t('settings.pickAQuietHourCollectionShares')}
+              </>
+            }
           >
-            {(id) => (
-              <Select<Opt<number>>
-                menuPosition="fixed"
+            {(id, helperId) => (
+              <OptionPicker<Opt<number>>
+                aria-label={t('settings.startTime')}
                 inputId={id}
+                aria-describedby={helperId}
+                selectedLabel={(option) => t('settings.utcHour', { hour: hh(option.value) })}
                 options={hours}
                 value={hours.find((h) => h.value === hourUtc)}
                 onChange={(o) => o && setHour(o.value)}
-                isSearchable={false}
               />
             )}
           </FormField>
@@ -293,20 +268,25 @@ function KeyPermissionsForm({ s, save, cancel }: { s: Settings; save: Saver; can
         label={t('settings.keyPermissionsUpTo20')}
         helper={t('settings.usedByReviewsChangeReportsThe')}
       >
-        {(id) => (
+        {(id, helperId) => (
           <>
-            <Select<Opt, true>
-              menuPosition="fixed"
+            <MultiChoice
               inputId={id}
-              isMulti
+              label={t('settings.keyPermissionsUpTo20')}
+              selected={value}
+              invalid={!value.length}
+              max={20}
               options={options}
-              value={value}
-              isInvalid={!value.length}
-              onChange={(v) => setValue([...v].slice(0, 20))}
+              descriptionId={value.length ? helperId : id + '-error'}
+              onChange={setValue}
             />
             {/* R-9.2: the field's own error sits under the field. */}
             {!value.length ? (
-              <ErrorMessage>{t('settings.pickAtLeastOnePermission')}</ErrorMessage>
+              <Box id={id + '-error'}>
+                <ErrorMessage iconLabel={t('message.error')}>
+                  {t('settings.pickAtLeastOnePermission')}
+                </ErrorMessage>
+              </Box>
             ) : null}
           </>
         )}
@@ -592,30 +572,84 @@ function securityTerms(): string[] {
 
 export function SettingsView() {
   const { status } = useApp();
-  const toast = useToast();
   const meta = navItem('settings');
   const r = useCall<SettingsDto>('getSettings');
   const [drawer, setDrawer] = useState<DrawerLevel[]>([]);
+  const [editionRefresh, setEditionRefresh] = useState<'idle' | 'pending' | 'failed' | 'retry'>(
+    'idle',
+  );
+  const retryEdition = useRef<HTMLButtonElement>(null);
+  const restoreEdition = useRef(false);
+  useEffect(() => {
+    if (!restoreEdition.current || editionRefresh === 'pending' || editionRefresh === 'retry')
+      return;
+    restoreEdition.current = false;
+    if (document.hasFocus() && document.activeElement === document.body) {
+      const target =
+        editionRefresh === 'failed'
+          ? retryEdition.current
+          : document.getElementById('edition-override');
+      target?.focus();
+    }
+  }, [editionRefresh]);
+  const refreshEdition = async (retry = false) => {
+    setEditionRefresh(retry ? 'retry' : 'pending');
+    const results = await Promise.all([r.reload(), status.reload()]);
+    const ok = results.every(Boolean);
+    restoreEdition.current = retry
+      ? document.activeElement === retryEdition.current
+      : !ok && document.activeElement?.id === 'edition-override';
+    setEditionRefresh(ok ? 'idle' : 'failed');
+    return ok;
+  };
+  const section = useRef('');
+  const [saved, setSaved] = useState('');
+  const [confirmed, setConfirmed] = useState<{ before: SettingsDto; next: SettingsDto }>();
+  // Keep the acknowledged settings visible even if the follow-up read fails.
+  const v = confirmed && confirmed.before === r.data ? confirmed.next : r.data;
   const close = () => setDrawer([]);
   const save: Saver = async (patch, fallback) => {
-    await call<SettingsDto>('saveSettings', {
-      settings: { ...r.data!.settings, ...patch },
+    const next = await call<SettingsDto>('saveSettings', {
+      settings: { ...v!.settings, ...patch },
       ...(fallback ? { fallback } : {}),
     });
-    toast.success(t('settings.settingsSaved'));
+    if (!next?.settings || !next.edition) throw new Error(t('api.unexpectedResponse'));
+    setConfirmed({ before: r.data!, next });
+    setSaved(section.current);
     close();
-    r.reload();
-    status.reload();
+    void r.reload();
+    void status.reload();
   };
-  const edit = (title: string, description: string, content: ReactNode) =>
+  const edit = (title: string, description: string, content: ReactNode) => {
+    section.current = title;
+    setSaved('');
     setDrawer([{ key: title, title, description, content }]);
-  const v = r.data;
+  };
+  if (editionRefresh === 'failed' || editionRefresh === 'retry') {
+    return (
+      <PageFrame header={<PageHeader title={meta.title} description={meta.description} />}>
+        <ErrorState
+          title={t('settings.editionRefreshFailed')}
+          message={t('settings.editionRetryHint')}
+          retryRef={retryEdition}
+          retrying={editionRefresh === 'retry'}
+          retry={() => {
+            if (editionRefresh === 'failed') void refreshEdition(true);
+          }}
+        />
+      </PageFrame>
+    );
+  }
   const s = v?.settings;
 
   return (
     <PageFrame
       header={<PageHeader title={meta.title} description={meta.description} />}
-      notice={staleNotice(r, t('settings.settingsCouldNotRefresh'))}
+      notice={
+        editionRefresh === 'pending'
+          ? undefined
+          : staleNotice(r, t('settings.settingsCouldNotRefresh'))
+      }
     >
       <Stack space="space.300">
         {r.error && !v ? (
@@ -666,264 +700,252 @@ export function SettingsView() {
         ) : (
           <>
             {!s.saved ? (
-              <SectionMessage appearance="information">
+              <SectionMessage appearance="information" iconLabel={t('message.information')}>
                 <Text as="p">{t('settings.youHaveNotChangedAnySettings')}</Text>
               </SectionMessage>
             ) : null}
-            <EditionSection
-              edition={v.edition}
-              onChanged={() => {
-                r.reload();
-                status.reload();
-              }}
-            />
-            <Section
-              title={t('settings.snapshotSchedule')}
-              description={t('settings.howOftenAccessradarRecordsTheAccess')}
-              action={
-                <Button
-                  onClick={() =>
-                    edit(
-                      t('settings.snapshotSchedule'),
-                      t('settings.scheduledSnapshotsRunInTheBackground'),
+            <EditionSection edition={v.edition} onChanged={() => refreshEdition()} />
+            {editionRefresh === 'pending' ? (
+              <SkeletonRoot>
+                <LinesPhantom lines={3} />
+              </SkeletonRoot>
+            ) : (
+              <>
+                <Section
+                  title={t('settings.snapshotSchedule')}
+                  description={t('settings.howOftenAccessradarRecordsTheAccess')}
+                  action={
+                    <EditAction
+                      title={t('settings.snapshotSchedule')}
+                      description={t('settings.scheduledSnapshotsRunInTheBackground')}
+                      saved={saved}
+                      onEdit={edit}
+                    >
                       <ScheduleForm
                         s={s}
                         save={save}
                         cancel={close}
                         advanced={v.edition.features.customSchedules}
-                      />,
-                    )
+                      />
+                    </EditAction>
                   }
                 >
-                  {t('settings.edit')}
-                </Button>
-              }
-            >
-              <Details rows={[[t('settings.schedule'), scheduleText(s)]]} />
-            </Section>
-            <Section
-              title={t('settings.keyPermissions')}
-              description={t('settings.permissionsHighlightedInReviewsChangeReports')}
-              action={
-                <Button
-                  onClick={() =>
-                    edit(
-                      t('settings.keyPermissions'),
-                      t('settings.whatReviewersSeeAndSignOff'),
-                      <KeyPermissionsForm s={s} save={save} cancel={close} />,
-                    )
+                  <Details rows={[[t('settings.schedule'), scheduleText(s)]]} />
+                </Section>
+                <Section
+                  title={t('settings.keyPermissions')}
+                  description={t('settings.permissionsHighlightedInReviewsChangeReports')}
+                  action={
+                    <EditAction
+                      title={t('settings.keyPermissions')}
+                      description={t('settings.whatReviewersSeeAndSignOff')}
+                      saved={saved}
+                      onEdit={edit}
+                    >
+                      <KeyPermissionsForm s={s} save={save} cancel={close} />
+                    </EditAction>
                   }
                 >
-                  {t('settings.edit')}
-                </Button>
-              }
-            >
-              <Inline as="span" space="space.050" shouldWrap>
-                {s.keyPermissions.map((k) => (
-                  <Pill key={k}>{permissionLabel(k)}</Pill>
-                ))}
-              </Inline>
-            </Section>
-            <Section
-              title={t('settings.retention')}
-              description={t('settings.howLongSnapshotsAreKept')}
-              action={
-                <Button
-                  onClick={() =>
-                    edit(
-                      t('settings.retention'),
-                      t('settings.olderSnapshotsAreDeletedAutomatically'),
+                  <Inline as="span" space="space.050" shouldWrap>
+                    {s.keyPermissions.map((k) => (
+                      <Box as="span" key={k} xcss={permissionStyles.item}>
+                        <Text size="small" weight="medium">
+                          {permissionLabel(k)}
+                        </Text>
+                      </Box>
+                    ))}
+                  </Inline>
+                </Section>
+                <Section
+                  title={t('settings.retention')}
+                  description={t('settings.howLongSnapshotsAreKept')}
+                  action={
+                    <EditAction
+                      title={t('settings.retention')}
+                      description={t('settings.olderSnapshotsAreDeletedAutomatically')}
+                      saved={saved}
+                      onEdit={edit}
+                    >
                       <RetentionForm
                         s={s}
                         save={save}
                         cancel={close}
                         advanced={v.edition.features.unlimitedHistory}
-                      />,
-                    )
+                      />
+                    </EditAction>
                   }
                 >
-                  {t('settings.edit')}
-                </Button>
-              }
-            >
-              <Details
-                rows={[
-                  [
-                    t('nav.snapshots.label'),
-                    t('settings.retentionDaysValue', { count: s.retentionDays }),
-                  ],
-                  [t('settings.signedReviews'), t('settings.keptUntilDeletedWithTheApp')],
-                ]}
-              />
-            </Section>
-            <Section
-              title={t('settings.collection')}
-              description={t('settings.whatTheCollectorReadsAndHow')}
-              action={
-                <Button
-                  onClick={() =>
-                    edit(
-                      t('settings.collection'),
-                      t('settings.readOnlyNothingInJiraChanges'),
-                      <CollectionForm v={v} save={save} cancel={close} />,
-                    )
+                  <Details
+                    rows={[
+                      [
+                        t('nav.snapshots.label'),
+                        t('settings.retentionDaysValue', { count: s.retentionDays }),
+                      ],
+                      [t('settings.signedReviews'), t('settings.keptUntilDeletedWithTheApp')],
+                    ]}
+                  />
+                </Section>
+                <Section
+                  title={t('settings.collection')}
+                  description={t('settings.whatTheCollectorReadsAndHow')}
+                  action={
+                    <EditAction
+                      title={t('settings.collection')}
+                      description={t('settings.readOnlyNothingInJiraChanges')}
+                      saved={saved}
+                      onEdit={edit}
+                    >
+                      <CollectionForm v={v} save={save} cancel={close} />
+                    </EditAction>
                   }
                 >
-                  {t('settings.edit')}
-                </Button>
-              }
-            >
-              <Details
-                rows={[
-                  [
-                    t('settings.groupMembers'),
-                    s.groupMembers === 'all'
-                      ? t('settings.everyGroup')
-                      : t('settings.groupsThatGrantAccess'),
-                  ],
-                  [
-                    t('settings.apiBudget'),
-                    t('settings.apiBudgetValue', {
-                      budget: s.hourlyPointBudget.toLocaleString(getFormatLocale()),
-                      used: v.usage.points.toLocaleString(getFormatLocale()),
-                    }),
-                  ],
-                  [
-                    t('settings.adminFallback'),
-                    v.fallbackEnabled
-                      ? v.fallbackIsMe
-                        ? t('settings.fallbackOnYourAccount')
-                        : t('settings.fallbackOnAnotherAdmin')
-                      : t('settings.off'),
-                  ],
-                ]}
-              />
-            </Section>
-            <Section
-              title={t('overview.riskIndicators')}
-              description={t('settings.thresholdsForTheOverviewSignals')}
-              action={
-                <Button
-                  onClick={() =>
-                    edit(
-                      t('overview.riskIndicators'),
-                      t('settings.tuneWhatCountsAsASignal'),
-                      <RiskForm s={s} save={save} cancel={close} />,
-                    )
+                  <Details
+                    rows={[
+                      [
+                        t('settings.groupMembers'),
+                        s.groupMembers === 'all'
+                          ? t('settings.everyGroup')
+                          : t('settings.groupsThatGrantAccess'),
+                      ],
+                      [
+                        t('settings.apiBudget'),
+                        t('settings.apiBudgetValue', {
+                          budget: s.hourlyPointBudget.toLocaleString(getFormatLocale()),
+                          used: v.usage.points.toLocaleString(getFormatLocale()),
+                        }),
+                      ],
+                      [
+                        t('settings.adminFallback'),
+                        v.fallbackEnabled
+                          ? v.fallbackIsMe
+                            ? t('settings.fallbackOnYourAccount')
+                            : t('settings.fallbackOnAnotherAdmin')
+                          : t('settings.off'),
+                      ],
+                    ]}
+                  />
+                </Section>
+                <Section
+                  title={t('overview.riskIndicators')}
+                  description={t('settings.thresholdsForTheOverviewSignals')}
+                  action={
+                    <EditAction
+                      title={t('overview.riskIndicators')}
+                      description={t('settings.tuneWhatCountsAsASignal')}
+                      saved={saved}
+                      onEdit={edit}
+                    >
+                      <RiskForm s={s} save={save} cancel={close} />
+                    </EditAction>
                   }
                 >
-                  {t('settings.edit')}
-                </Button>
-              }
-            >
-              <Details
-                rows={[
-                  [
-                    t('settings.largeGroup'),
-                    t('settings.membersThreshold', { count: s.largeGroupThreshold }),
-                  ],
-                  [
-                    t('settings.adminOfManySpaces'),
-                    t('settings.spacesThreshold', { count: s.wideAdminProjects }),
-                  ],
-                  [
-                    t('settings.appAccounts'),
-                    s.showAppAccounts ? t('settings.included') : t('settings.excluded'),
-                  ],
-                ]}
-              />
-            </Section>
-            <Section
-              title={t('settings.reviews')}
-              description={t('settings.justificationRulesForAccessDecisions')}
-              action={
-                <Button
-                  onClick={() =>
-                    edit(
-                      t('settings.reviews'),
-                      t('settings.whenReviewersMustExplainADecision'),
-                      <ReviewsForm s={s} save={save} cancel={close} />,
-                    )
+                  <Details
+                    rows={[
+                      [
+                        t('settings.largeGroup'),
+                        t('settings.membersThreshold', { count: s.largeGroupThreshold }),
+                      ],
+                      [
+                        t('settings.adminOfManySpaces'),
+                        t('settings.spacesThreshold', { count: s.wideAdminProjects }),
+                      ],
+                      [
+                        t('settings.appAccounts'),
+                        s.showAppAccounts ? t('settings.included') : t('settings.excluded'),
+                      ],
+                    ]}
+                  />
+                </Section>
+                <Section
+                  title={t('settings.reviews')}
+                  description={t('settings.justificationRulesForAccessDecisions')}
+                  action={
+                    <EditAction
+                      title={t('settings.reviews')}
+                      description={t('settings.whenReviewersMustExplainADecision')}
+                      saved={saved}
+                      onEdit={edit}
+                    >
+                      <ReviewsForm s={s} save={save} cancel={close} />
+                    </EditAction>
                   }
                 >
-                  {t('settings.edit')}
-                </Button>
-              }
-            >
-              <Details
-                rows={[
-                  [
-                    t('settings.keepJustification'),
-                    s.requireKeepNote
-                      ? t('settings.requiredMin10Characters')
-                      : t('settings.optional'),
-                  ],
-                  [t('settings.revokeException'), t('settings.alwaysRequiredMin10Characters')],
-                ]}
-              />
-            </Section>
-            {v.edition.features.changeAlerts ? (
-              <Section
-                title={t('settings.changeAlerts')}
-                description={t('settings.inAppAlertsWhenAccessChanges')}
-                action={
-                  <Button
-                    onClick={() =>
-                      edit(
-                        t('settings.changeAlerts'),
-                        t('settings.whichRulesRaiseAnInAppAlert'),
-                        <AlertsForm s={s} save={save} cancel={close} />,
-                      )
+                  <Details
+                    rows={[
+                      [
+                        t('settings.keepJustification'),
+                        s.requireKeepNote
+                          ? t('settings.requiredMin10Characters')
+                          : t('settings.optional'),
+                      ],
+                      [t('settings.revokeException'), t('settings.alwaysRequiredMin10Characters')],
+                    ]}
+                  />
+                </Section>
+                {v.edition.features.changeAlerts ? (
+                  <Section
+                    title={t('settings.changeAlerts')}
+                    description={t('settings.inAppAlertsWhenAccessChanges')}
+                    action={
+                      <EditAction
+                        title={t('settings.changeAlerts')}
+                        description={t('settings.whichRulesRaiseAnInAppAlert')}
+                        saved={saved}
+                        onEdit={edit}
+                      >
+                        <AlertsForm s={s} save={save} cancel={close} />
+                      </EditAction>
                     }
                   >
-                    {t('settings.edit')}
-                  </Button>
-                }
-              >
-                <Details
-                  rows={ALERT_RULE_LABELS.map((r) => [
-                    r.label,
-                    (s.alerts ?? {})[r.key] === false ? t('settings.off') : t('settings.on'),
-                  ])}
-                />
-              </Section>
-            ) : null}
-            <Section
-              title={t('settings.securityData')}
-              description={t('settings.accessradarRunsOnAtlassianAndOnly')}
-            >
-              <Details
-                rows={[
-                  [t('settings.jiraAccess'), t('settings.jiraAccessValue')],
-                  [t('settings.workItemContent'), t('settings.neverRead')],
-                  [t('settings.whereDataLives'), t('settings.whereDataLivesValue')],
-                  [t('settings.whoCanUseIt'), t('settings.whoCanUseItValue')],
-                  [t('settings.exports'), t('settings.exportsValue')],
-                  [
-                    t('settings.personalData'),
-                    v.privacy
-                      ? t('settings.personalDataLastRun', {
-                          at: formatLocal(v.privacy.at),
-                          reported: v.privacy.reported,
-                          stored: v.privacy.stored ?? v.privacy.reported,
-                          closed: v.privacy.closedTotal ?? v.privacy.closed,
-                        })
-                      : t('settings.personalDataNotRun'),
-                  ],
-                  [t('settings.closedAccounts'), t('settings.closedAccountsValue')],
-                  [t('settings.auditLog'), t('settings.auditLogValue', { count: s.retentionDays })],
-                ]}
-              />
-            </Section>
-            {status.data?.spike ? (
-              <Section>
-                <SpikePanel />
-              </Section>
-            ) : null}
+                    <Details
+                      rows={ALERT_RULE_LABELS.map((r) => [
+                        r.label,
+                        (s.alerts ?? {})[r.key] === false ? t('settings.off') : t('settings.on'),
+                      ])}
+                    />
+                  </Section>
+                ) : null}
+                <Section
+                  title={t('settings.securityData')}
+                  description={t('settings.accessradarRunsOnAtlassianAndOnly')}
+                >
+                  <Details
+                    rows={[
+                      [t('settings.jiraAccess'), t('settings.jiraAccessValue')],
+                      [t('settings.workItemContent'), t('settings.neverRead')],
+                      [t('settings.whereDataLives'), t('settings.whereDataLivesValue')],
+                      [t('settings.whoCanUseIt'), t('settings.whoCanUseItValue')],
+                      [t('settings.exports'), t('settings.exportsValue')],
+                      [
+                        t('settings.personalData'),
+                        v.privacy
+                          ? t('settings.personalDataLastRun', {
+                              at: formatLocal(v.privacy.at),
+                              reported: v.privacy.reported,
+                              stored: v.privacy.stored ?? v.privacy.reported,
+                              closed: v.privacy.closedTotal ?? v.privacy.closed,
+                            })
+                          : t('settings.personalDataNotRun'),
+                      ],
+                      [t('settings.closedAccounts'), t('settings.closedAccountsValue')],
+                      [
+                        t('settings.auditLog'),
+                        t('settings.auditLogValue', { count: s.retentionDays }),
+                      ],
+                    ]}
+                  />
+                </Section>
+                {status.data?.spike ? (
+                  <Section>
+                    <SpikePanel />
+                  </Section>
+                ) : null}
+              </>
+            )}
           </>
         )}
       </Stack>
-      <LevelDrawer
+      <LevelSidePanel
         levels={drawer}
         onBack={() => setDrawer((l) => l.slice(0, -1))}
         onClose={close}
@@ -948,9 +970,25 @@ const SOURCE_TEXT: Record<EditionView['source'], string> = {
 };
 
 /** Control inside a Details row (R-9.6): at most 280px wide. */
-const detailsControlStyles = xcss({ maxWidth: '17.5rem' });
+const permissionStyles = cssMap({
+  item: {
+    maxWidth: '100%',
+    overflowWrap: 'anywhere',
+    backgroundColor: token('color.background.neutral'),
+    borderRadius: token('radius.small'),
+    paddingInline: token('space.075'),
+    paddingBlock: token('space.025'),
+  },
+});
+const detailsControlStyles = cssMap({ root: { maxWidth: '17.5rem' } });
 
-function EditionSection({ edition, onChanged }: { edition: EditionView; onChanged: () => void }) {
+function EditionSection({
+  edition,
+  onChanged,
+}: {
+  edition: EditionView;
+  onChanged: () => Promise<boolean>;
+}) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const options: Opt<string>[] = [
@@ -962,8 +1000,7 @@ function EditionSection({ edition, onChanged }: { edition: EditionView; onChange
     setBusy(true);
     try {
       await call<EditionView>('setEditionOverride', { edition: value || null });
-      toast.success(t('settings.editionOverrideSaved'));
-      onChanged();
+      if (await onChanged()) toast.success(t('settings.editionOverrideSaved'));
     } catch (e) {
       toast.error(t('settings.couldNotSaveTheOverride'), errorText(e));
     } finally {
@@ -986,16 +1023,15 @@ function EditionSection({ edition, onChanged }: { edition: EditionView; onChange
             </Inline>
             {edition.canOverride === true ? (
               // Stored in KVS by setEditionOverride.
-              <Box xcss={detailsControlStyles}>
-                <Select
-                  menuPosition="fixed"
-                  inputId="edition-override"
-                  aria-label={t('settings.editionOverride')}
-                  isSearchable={false}
-                  isDisabled={busy || edition.envOverride}
+              <Box xcss={detailsControlStyles.root}>
+                <SectionChoice
+                  id="edition-override"
+                  label={t('settings.editionOverride')}
+                  disabled={edition.envOverride}
+                  loading={busy}
                   options={options}
-                  value={options.find((o) => o.value === (edition.override ?? '')) ?? options[0]}
-                  onChange={(o) => void change((o as Opt<string> | null)?.value ?? '')}
+                  value={edition.override ?? ''}
+                  onChange={(next) => void change(next)}
                 />
               </Box>
             ) : null}
@@ -1003,5 +1039,35 @@ function EditionSection({ edition, onChanged }: { edition: EditionView; onChange
         ],
       ]}
     />
+  );
+}
+
+function EditAction({
+  title,
+  description,
+  saved,
+  onEdit,
+  children,
+}: {
+  title: string;
+  description: string;
+  saved: string;
+  onEdit: (title: string, description: string, content: ReactNode) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Inline space="space.100" alignBlock="center" shouldWrap>
+      {saved === title ? (
+        <Box role="status">
+          <Text color="color.text.success">{t('settings.settingsSaved')}</Text>
+        </Box>
+      ) : null}
+      <Button
+        aria-label={t('settings.edit') + ' · ' + title}
+        onClick={() => onEdit(title, description, children)}
+      >
+        {t('settings.edit')}
+      </Button>
+    </Inline>
   );
 }

@@ -36,6 +36,8 @@ describe('R-9.3 review drawer', () => {
     expect(canStartReview({ name: ' ', scope: 'site', selected: 0 })).toBe(false);
     expect(canStartReview({ name: 'Review', scope: 'projects', selected: 0 })).toBe(false);
     expect(canStartReview({ name: 'Review', scope: 'groups', selected: 2 })).toBe(true);
+    expect(canStartReview({ name: 'Review', scope: 'groups', selected: 500 })).toBe(true);
+    expect(canStartReview({ name: 'Review', scope: 'projects', selected: 501 })).toBe(false);
   });
 });
 

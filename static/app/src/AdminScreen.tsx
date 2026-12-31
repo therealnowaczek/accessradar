@@ -1,11 +1,13 @@
+import { useStatusRetry } from './useStatusRetry';
 import { useMemo, useState } from 'react';
 import { useStatus } from './data';
 import type { ForgeContext } from './main';
 import { AdminNav } from './AdminNav';
-import { initialView, type ViewId } from './routes';
+import { navItem, initialView, type ViewId } from './routes';
 import { AppContext, type AppCtx, type Params } from './shared';
-import { ToastProvider } from './Toast';
-import { SplitLayout } from './ui';
+import { ToastProvider, ActionScope } from './Toast';
+import { t } from './i18n';
+import { PageFrame, PageHeader, ErrorState, SplitLayout } from './ui';
 import { ActivityView } from './views/ActivityView';
 import { ExposureView } from './views/ExposureView';
 import { ChangesView } from './views/ChangesView';
@@ -55,6 +57,7 @@ function Shell({ context }: { context: ForgeContext }) {
     n: 0,
   }));
   const status = useStatus();
+  const recovery = useStatusRetry(status);
   const app = useMemo<AppCtx>(
     () => ({
       view: route.view,
@@ -75,7 +78,19 @@ function Shell({ context }: { context: ForgeContext }) {
       <SplitLayout
         sidebar={<AdminNav view={route.view} onChange={(id) => app.go(id)} label={label} />}
       >
-        <View key={`${route.view}-${route.n}`} />
+        <ActionScope key={`${route.view}-${route.n}`}>
+          {recovery.message && !status.data ? (
+            <PageFrame header={<PageHeader title={navItem(route.view).title} />}>
+              <ErrorState
+                title={t('admin.statusFailed')}
+                {...recovery}
+                message={recovery.message}
+              />
+            </PageFrame>
+          ) : (
+            <View />
+          )}
+        </ActionScope>
       </SplitLayout>
     </AppContext.Provider>
   );

@@ -9,10 +9,14 @@ import {
   formatIsoDate,
   formatLocal,
   formatLocalExport,
+  formatLocalTime,
+  scheduleStart,
   formatUtc,
   getFormatLocale,
   humanizePermissionKeys,
   parseDateInput,
+  dateInputIso,
+  formatLocalMonth,
   permissionLabel,
   resolveFormatLocale,
   setFormatLocale,
@@ -181,5 +185,78 @@ describe('date formats follow the Jira locale (R-6.1)', () => {
     expect(formatLocal(MS, 'Europe/Warsaw')).toContain('18:30');
     expect(formatLocalExport(MS, 'Europe/Warsaw')).toBe('2026-10-09 18:30:00 (Europe/Warsaw)');
     expect(formatUtc(MS)).toBe('2026-10-09 16:30:00 UTC');
+  });
+});
+
+describe('profile calendar and typed days', () => {
+  it('keeps the typed day, including leap day, in the selected input order', () => {
+    expect(dateInputIso('29.02.2032', 'pl-PL')).toBe('2032-02-29');
+    expect(dateInputIso('02/29/2032', 'en-US')).toBe('2032-02-29');
+    expect(dateInputIso('2032-05-04', 'ja-JP')).toBe('2032-05-04');
+    expect(dateInputIso('29.02.2031', 'pl-PL')).toBeNull();
+    expect(dateInputIso('31xyz', 'pl-PL')).toBeNull();
+  });
+  it('uses the profile month when the UTC month differs', () => {
+    const midnight = Date.UTC(2032, 2, 1, 1);
+    expect(formatLocalMonth(midnight, 'America/Los_Angeles')).toBe('February 2032');
+    expect(formatLocalMonth(midnight, 'Asia/Tokyo')).toBe('March 2032');
+  });
+});
+
+describe('schedule clock', () => {
+  afterEach(() => setFormatLocale(undefined));
+  it.each([
+    'en-US',
+    'de-DE',
+    'es-ES',
+    'fr-FR',
+    'it-IT',
+    'ja-JP',
+    'ko-KR',
+    'nl-NL',
+    'pl-PL',
+    'pt-BR',
+    'zh-CN',
+    'zh-TW',
+  ])('keeps the local time together for %s', (locale) => {
+    setFormatLocale(locale);
+    for (const month of [0, 6]) {
+      const instant = Date.UTC(2026, month, 12, 2);
+      const timeZone = 'Europe/Warsaw';
+      const clock = formatLocalTime(instant, timeZone);
+      const expected = new Intl.DateTimeFormat(locale, {
+        timeZone,
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(instant);
+      expect(clock).not.toContain(' ');
+      expect(clock.replace(/\u2060/gu, '').replace(/\s/gu, ' ')).toBe(
+        expected.replace(/\s/gu, ' '),
+      );
+    }
+  });
+});
+
+describe('schedule window in the Jira profile zone', () => {
+  it.each([
+    [23, 1, 'Europe/Warsaw', 1, '2026-12-28T23:00:00Z'],
+    [0, 1, 'America/Los_Angeles', -1, '2027-01-04T00:00:00Z'],
+    [10, undefined, 'Pacific/Kiritimati', 1, '2026-12-29T10:00:00Z'],
+    [12, undefined, 'UTC', 0, '2026-12-28T12:00:00Z'],
+    [18, 1, 'Asia/Kathmandu', 0, '2026-12-28T18:00:00Z'],
+    [19, 1, 'Asia/Kathmandu', 1, '2026-12-28T19:00:00Z'],
+  ] as const)('converts %i UTC on %s for %s', (hour, weekday, zone, offset, iso) => {
+    const start = scheduleStart(hour, weekday, Date.parse('2026-12-28T12:45:00Z'), zone);
+    expect(start.instant).toBe(Date.parse(iso));
+    expect(start.dayOffset).toBe(offset);
+    expect(start.time).toBe(formatLocalTime(Date.parse(iso), zone));
+  });
+  it('uses the offset after a Sunday clock change for the next Monday', () => {
+    expect(
+      scheduleStart(22, 1, Date.parse('2026-03-27T10:00:00Z'), 'Europe/Warsaw').dayOffset,
+    ).toBe(1);
+    expect(
+      scheduleStart(22, 1, Date.parse('2026-10-23T10:00:00Z'), 'Europe/Warsaw').dayOffset,
+    ).toBe(0);
   });
 });

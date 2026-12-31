@@ -1,6 +1,7 @@
+import { ProgressButton } from './ProgressButton';
 import { t } from './i18n';
 import { useCallback, useState, type ReactNode } from 'react';
-import Button from '@atlaskit/button/new';
+import Button from '@atlaskit/button/default/button';
 import ModalDialog, {
   ModalBody,
   ModalFooter,
@@ -35,7 +36,7 @@ export function useConfirm(): [ReactNode, (request: ConfirmRequest) => void] {
     <ModalTransition>
       {request ? (
         <ModalDialog width="small" onClose={close}>
-          <ModalHeader hasCloseButton>
+          <ModalHeader hasCloseButton={!busy} closeButtonLabel={t('adminNav.close')}>
             <ModalTitle appearance="danger">{request.title}</ModalTitle>
           </ModalHeader>
           <ModalBody>{request.body}</ModalBody>
@@ -44,9 +45,10 @@ export function useConfirm(): [ReactNode, (request: ConfirmRequest) => void] {
             <Button appearance="subtle" isDisabled={busy} onClick={close}>
               {t('confirm.cancel')}
             </Button>
-            <Button
+            <ProgressButton
               appearance="danger"
-              isLoading={busy}
+              busy={busy}
+              isDisabled={busy}
               onClick={() => {
                 setBusy(true);
                 void Promise.resolve(request.onConfirm()).finally(() => {
@@ -56,7 +58,7 @@ export function useConfirm(): [ReactNode, (request: ConfirmRequest) => void] {
               }}
             >
               {request.confirmLabel}
-            </Button>
+            </ProgressButton>
           </ModalFooter>
         </ModalDialog>
       ) : null}

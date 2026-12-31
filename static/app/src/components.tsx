@@ -1,20 +1,21 @@
+import { cssMap as compiledCssMap } from '@compiled/react';
+import { Box } from '@atlaskit/primitives/compiled/box';
+import { cssMap } from '@atlaskit/css';
+import { token } from '@atlaskit/tokens';
 import { t, type MessageKey } from './i18n';
-import type { ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { Label } from '@atlaskit/form';
+import EmptyState from '@atlaskit/empty-state';
+import Spinner from '@atlaskit/spinner';
 import Avatar from '@atlaskit/avatar';
-import Button, { IconButton } from '@atlaskit/button/new';
-import DropdownMenu, { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
+import Button from '@atlaskit/button/default/button';
 import { Code } from '@atlaskit/code';
 import { IconTile } from '@atlaskit/icon';
-import DownloadIcon from '@atlaskit/icon/core/download';
 import GlobeIcon from '@atlaskit/icon/core/globe';
 import PeopleGroupIcon from '@atlaskit/icon/core/people-group';
 import QuestionCircleIcon from '@atlaskit/icon/core/question-circle';
 import SearchIcon from '@atlaskit/icon/core/search';
-import ShowMoreIcon from '@atlaskit/icon/core/show-more-horizontal';
-import DocumentIcon from '@atlaskit/icon-file-type/glyph/document/16';
-import PdfDocumentIcon from '@atlaskit/icon-file-type/glyph/pdf-document/16';
-import SpreadsheetIcon from '@atlaskit/icon-file-type/glyph/spreadsheet/16';
-import { Box, Inline, Stack, Text, xcss } from '@atlaskit/primitives';
+import { Inline, Stack, Text } from '@atlaskit/primitives';
 import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import Tooltip from '@atlaskit/tooltip';
@@ -33,37 +34,52 @@ import {
 } from './ui';
 import { trServer } from './i18n/server';
 
-const personNameStyles = xcss({ minWidth: '0' });
-const searchIconStyles = xcss({ display: 'flex', paddingInline: 'space.100' });
-const sectionStyles = xcss({
-  paddingBlockStart: 'space.300',
-  borderBlockStartWidth: 'border.width',
-  borderBlockStartStyle: 'solid',
-  borderBlockStartColor: 'color.border',
-  // The page/drawer header already draws a separator; the first section must not stack a second one.
-  ':first-child': { paddingBlockStart: 'space.0', borderBlockStartStyle: 'none' },
+const personNameStyles = cssMap({ root: { minWidth: '0' } });
+const searchIconStyles = cssMap({ root: { display: 'flex', paddingInline: token('space.100') } });
+const sectionStyles = compiledCssMap({
+  root: {
+    paddingBlockStart: token('space.300'),
+    borderBlockStartWidth: token('border.width'),
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: token('color.border'),
+    // The page/drawer header already draws a separator; the first section must not stack a second one.
+    '&:first-child': { paddingBlockStart: token('space.0'), borderBlockStartStyle: 'none' },
+  },
 });
 /**
  * Bordered section card (R-8.1b, v2.0): 1px color.border, radius.large, raised surface, 16px padding.
  * Replaces the flat top-separator section on Overview.
  */
-const sectionCardStyles = xcss({
-  padding: 'space.200',
-  borderWidth: 'border.width',
-  borderStyle: 'solid',
-  borderColor: 'color.border',
-  borderRadius: 'radius.large',
-  backgroundColor: 'elevation.surface.raised',
-  minWidth: '0',
-  height: '100%',
+const sectionCardStyles = cssMap({
+  root: {
+    padding: token('space.200'),
+    borderWidth: token('border.width'),
+    borderStyle: 'solid',
+    borderColor: token('color.border'),
+    borderRadius: token('radius.large'),
+    backgroundColor: token('elevation.surface.raised'),
+    minWidth: '0',
+    height: '100%',
+  },
 });
-const hashStyles = xcss({ wordBreak: 'break-all' });
+const hashStyles = cssMap({
+  root: {
+    display: 'inline-block',
+    maxWidth: '100%',
+    wordBreak: 'break-all',
+    paddingInlineEnd: token('space.075'),
+  },
+});
 
 export function SubjectCell({
   subject,
   compact = false,
   onSelect,
+  entityId,
+  current,
 }: {
+  entityId?: string;
+  current?: boolean;
   subject: SubjectView;
   compact?: boolean;
   /** Makes the name an ADS link button (e.g. open the person or group). */
@@ -90,10 +106,12 @@ export function SubjectCell({
           }
         />
       )}
-      <Box as="span" xcss={personNameStyles}>
+      <Box as="span" xcss={personNameStyles.root}>
         <Inline as="span" space="space.075" alignBlock="center" shouldWrap>
           {onSelect ? (
-            <LinkButton onClick={onSelect}>{subject.name}</LinkButton>
+            <LinkButton entityId={entityId} current={current} onClick={onSelect}>
+              {subject.name}
+            </LinkButton>
           ) : (
             <Text>{subject.name}</Text>
           )}
@@ -247,7 +265,8 @@ export function SnapshotPicker({
   return (
     <FilterSelect<Option>
       label={label}
-      inputId={inputId ?? `snapshot-${label}`}
+      inputId={inputId}
+      externalLabel={!!inputId}
       options={options}
       value={selected}
       onChange={(o) => onChange(o && o.value ? o.value : null)}
@@ -265,100 +284,68 @@ export function SearchField({
   onChange: (v: string) => void;
   label: string;
 }) {
+  const id = useId();
   return (
     <FilterControl>
-      <Textfield
-        aria-label={label}
-        value={value}
-        isCompact
-        elemBeforeInput={
-          <Box xcss={searchIconStyles}>
-            <SearchIcon label="" size="small" color="currentColor" />
-          </Box>
-        }
-        onChange={(e) => onChange((e.target as HTMLInputElement).value)}
-      />
+      <Stack space="space.050">
+        <Label htmlFor={id}>{label}</Label>
+        <Textfield
+          id={id}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !event.nativeEvent.isComposing && value) {
+              event.preventDefault();
+              event.stopPropagation();
+              onChange('');
+            }
+          }}
+          value={value}
+          isCompact
+          elemBeforeInput={
+            <Box xcss={searchIconStyles.root}>
+              <SearchIcon label="" size="small" color="currentColor" />
+            </Box>
+          }
+          onChange={(e) => onChange((e.target as HTMLInputElement).value)}
+        />
+      </Stack>
     </FilterControl>
   );
 }
 
-export function ExportMenu({
-  onCsv,
-  onPdf,
-  onMarkdown,
-  onJson,
-  extraItems,
-  isDisabled,
-  label = t('snapshots.export'),
+/** Keep the surrounding controls in place, including the selected snapshot. */
+export function NoFilterResults({
+  onClear,
+  headingLevel = 2,
 }: {
-  onCsv: () => void;
-  onPdf?: () => void;
-  onMarkdown?: () => void;
-  onJson?: () => void;
-  /** Additional file types of the same page, e.g. the Advanced evidence pack. */
-  extraItems?: Array<{ label: string; description: string; onClick: () => void }>;
-  isDisabled?: boolean;
-  label?: string;
+  onClear: () => void;
+  headingLevel?: 2 | 3;
 }) {
   return (
-    <DropdownMenu
-      placement="bottom-end"
-      shouldRenderToParent
-      trigger={({ triggerRef, ...props }) => (
-        <Button {...props} ref={triggerRef} iconBefore={DownloadIcon} isDisabled={isDisabled}>
-          {label}
-        </Button>
-      )}
-    >
-      <DropdownItemGroup>
-        <DropdownItem
-          elemBefore={<SpreadsheetIcon label="" />}
-          description={t('components.spreadsheetUtf8')}
-          onClick={onCsv}
+    <EmptyState
+      headingLevel={headingLevel}
+      headingSize="xsmall"
+      header={t('queue.none')}
+      description={t('queue.explain')}
+      primaryAction={
+        <Button
+          onClick={(event) => {
+            const anchor = event.currentTarget.closest('section, [role=tabpanel], main');
+            const control =
+              anchor?.querySelector<HTMLInputElement>(
+                '.filter-control input:not([role=combobox]):not([type=hidden])',
+              ) ??
+              anchor?.querySelector<HTMLInputElement>('.filter-control input:not([type=hidden])');
+            onClear();
+            requestAnimationFrame(() => control?.focus());
+          }}
         >
-          {t('components.csv')}
-        </DropdownItem>
-        {onPdf ? (
-          <DropdownItem
-            elemBefore={<PdfDocumentIcon label="" />}
-            description={t('components.evidencePackForAuditors')}
-            onClick={onPdf}
-          >
-            {t('components.pdf')}
-          </DropdownItem>
-        ) : null}
-        {onMarkdown ? (
-          <DropdownItem
-            elemBefore={<DocumentIcon label="" />}
-            description={t('components.markdownTableForDocsAndChat')}
-            onClick={onMarkdown}
-          >
-            {t('components.markdown')}
-          </DropdownItem>
-        ) : null}
-        {onJson ? (
-          <DropdownItem
-            elemBefore={<DocumentIcon label="" />}
-            description={t('components.structuredDataSchemaV1')}
-            onClick={onJson}
-          >
-            {t('components.json')}
-          </DropdownItem>
-        ) : null}
-        {extraItems?.map((x) => (
-          <DropdownItem
-            key={x.label}
-            elemBefore={<DocumentIcon label="" />}
-            description={x.description}
-            onClick={x.onClick}
-          >
-            {x.label}
-          </DropdownItem>
-        ))}
-      </DropdownItemGroup>
-    </DropdownMenu>
+          {t('table.filter.clear')}
+        </Button>
+      }
+    />
   );
 }
+export { ExportMenu } from './ExportMenu';
 
 const COVERAGE_AREAS = new Set([
   'application-roles',
@@ -431,6 +418,7 @@ export function CoverageLimitations({
   return (
     <SectionMessage
       appearance={partial ? 'warning' : 'information'}
+      iconLabel={partial ? t('message.warning') : t('message.information')}
       title={t('components.coverageLimitations')}
       headingLevel="h2"
     >
@@ -461,7 +449,7 @@ export function Hash({ value }: { value: string | null | undefined }) {
   if (!value) return <Subtle>—</Subtle>;
   return (
     <Tooltip content={value}>
-      <Box as="span" xcss={hashStyles}>
+      <Box as="span" xcss={hashStyles.root}>
         <Code>{value}</Code>
       </Box>
     </Tooltip>
@@ -484,7 +472,7 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <Box as="section" xcss={card ? sectionCardStyles : sectionStyles}>
+    <Box as="section" xcss={card ? sectionCardStyles.root : sectionStyles.root}>
       <Stack space="space.200">
         {title ? <SectionHeader title={title} description={description} action={action} /> : null}
         {children}
@@ -493,24 +481,43 @@ export function Section({
   );
 }
 
-/** Kebab menu for row actions in tables (`DropdownItem`s go inside). */
-export function RowMenu({ label, children }: { label: string; children: ReactNode }) {
+type RowAction = { label: string; onClick: () => void | Promise<void>; disabled?: boolean };
+export function RowActions({ name, items }: { name: string; items: RowAction[] }) {
+  const lock = useRef(false);
+  const [pending, setPending] = useState<number | null>(null);
+  async function run(item: RowAction, index: number) {
+    if (lock.current || item.disabled) return;
+    lock.current = true;
+    try {
+      const result = item.onClick();
+      if (result) {
+        setPending(index);
+        await result;
+      }
+    } finally {
+      lock.current = false;
+      setPending(null);
+    }
+  }
   return (
-    <DropdownMenu
-      placement="bottom-end"
-      shouldRenderToParent
-      trigger={({ triggerRef, ...props }) => (
-        <IconButton
-          {...props}
-          ref={triggerRef}
-          icon={ShowMoreIcon}
-          label={label}
-          appearance="subtle"
-        />
-      )}
-    >
-      <DropdownItemGroup>{children}</DropdownItemGroup>
-    </DropdownMenu>
+    <Inline as="span" shouldWrap alignBlock="center" space="space.050">
+      {items.map((item, index) => (
+        <Button
+          key={item.label}
+          spacing="compact"
+          aria-label={item.label + ' · ' + name}
+          isDisabled={item.disabled || (pending !== null && pending !== index)}
+          aria-disabled={item.disabled || pending !== null}
+          aria-busy={pending === index}
+          onClick={() => void run(item, index)}
+        >
+          {item.label}
+        </Button>
+      ))}
+      {pending !== null && items[pending] ? (
+        <Spinner size="small" label={items[pending].label} />
+      ) : null}
+    </Inline>
   );
 }
 

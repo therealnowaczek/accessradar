@@ -1,8 +1,9 @@
+import Button from '@atlaskit/button/default/button';
+import { useResultPages } from '../ResultPages';
 import EmptyState from '@atlaskit/empty-state';
 import { useState } from 'react';
 import { Box, Inline, Stack, Text } from '@atlaskit/primitives';
 import DynamicTable from '../Table';
-import { useCall } from '../data';
 import { formatLocal, permissionLabel } from '../format';
 import { navItem } from '../routes';
 import { useApp } from '../shared';
@@ -99,6 +100,7 @@ function expiryLozenge(status: ExceptionRow['status'], expiresAt: number, now: n
     return <Pill tone={status === 'expired' ? 'danger' : 'neutral'}>{label}</Pill>;
   }
   const days = Math.ceil((expiresAt - now) / 86400_000);
+  if (expiresAt <= now) return <Pill tone="danger">{t('exceptions.expired')}</Pill>;
   if (days <= 14) return <Pill tone="warning">{t('exceptions.expiresInDays', { days })}</Pill>;
   return <Pill tone="success">{t('campaigns.active')}</Pill>;
 }
@@ -106,13 +108,11 @@ function expiryLozenge(status: ExceptionRow['status'], expiresAt: number, now: n
 export function ExceptionsView() {
   const { go } = useApp();
   const meta = navItem('exceptions');
-  const [status, setStatus] = useState('active');
   const [now] = useState(() => Date.now());
-  const list = useCall<{ items: ExceptionRow[]; total: number }>('listExceptions', {
-    status,
-    page: 1,
-  });
-
+  const { list, status, setStatus, region, pager } = useResultPages<ExceptionRow>(
+    'listExceptions',
+    'active',
+  );
   const header = <PageHeader title={meta.title} description={meta.description} />;
 
   if (list.error && !list.data)
@@ -148,77 +148,92 @@ export function ExceptionsView() {
   const items = list.data.items;
   return (
     <PageFrame notice={staleNotice(list)} header={header}>
-      <Stack space="space.300">
-        <FilterBar>
-          <FilterSelect
-            label={t('exceptions.exceptionStatus')}
-            inputId="exc-status"
-            options={STATUS_OPTS}
-            value={STATUS_OPTS.find((o) => o.value === status) ?? STATUS_OPTS[0]}
-            onChange={(o) => setStatus(o?.value ?? 'active')}
-          />
-        </FilterBar>
-        {/* The default filter shows the first-run empty state; other filters say "No exceptions". */}
-        {!items.length && status === 'active' ? (
-          <EmptyState
-            headingSize="xsmall"
-            header={t('exceptions.noExceptionsYet')}
-            description={t('exceptions.emptyDescription')}
-          />
-        ) : (
-          <DynamicTable
-            head={{
-              cells: [
-                { key: 'subject', content: t('exceptions.subject') },
-                { key: 'scope', content: t('exceptions.spaceGroup') },
-                { key: 'perms', content: t('exceptions.permissions') },
-                { key: 'why', content: t('reviews.justification') },
-                { key: 'exp', content: t('exceptions.expires') },
-                { key: 'by', content: t('exceptions.grantedBy') },
-                { key: 'review', content: t('exceptions.review') },
-              ],
-            }}
-            rows={items.map((e) => ({
-              key: e.id,
-              cells: [
-                { key: 's', content: subjectCell(e) },
-                { key: 'p', content: e.scopeLabel },
-                { key: 'perm', content: e.permissions.map(permissionLabel).join(', ') },
-                { key: 'j', content: e.justification },
-                {
-                  key: 'exp',
-                  content: (
-                    <>
-                      <Box>{expiryLozenge(e.status, e.expiresAt, now)}</Box>
-                      <NoWrap>
-                        <Text color="color.text.subtle">{formatLocal(e.expiresAt)}</Text>
-                      </NoWrap>
-                    </>
-                  ),
-                },
-                { key: 'by', content: e.grantedByName },
-                {
-                  key: 'r',
-                  content: (
-                    <LinkButton onClick={() => go('reviews', { reviewId: e.reviewId })}>
-                      {t('campaigns.openReview')}
-                    </LinkButton>
-                  ),
-                },
-              ],
-            }))}
-            rowsPerPage={50}
-            defaultPage={1}
-            emptyView={
-              <EmptyState
-                headingSize="xsmall"
-                header={t('exceptions.noExceptions')}
-                description={t('exceptions.nothingMatchesThisFilter')}
-              />
-            }
-          />
-        )}
-      </Stack>
+      <div ref={region}>
+        <Stack space="space.300">
+          <FilterBar>
+            <FilterSelect
+              label={t('exceptions.exceptionStatus')}
+              inputId="exc-status"
+              options={STATUS_OPTS}
+              value={STATUS_OPTS.find((o) => o.value === status) ?? STATUS_OPTS[0]}
+              onChange={(o) => setStatus(o?.value ?? 'active')}
+            />
+          </FilterBar>
+          {/* The default filter shows the first-run empty state; other filters say "No exceptions". */}
+          {!items.length && status === 'active' ? (
+            <EmptyState
+              headingLevel={2}
+              headingSize="xsmall"
+              header={t('exceptions.noExceptionsYet')}
+              description={t('exceptions.emptyDescription')}
+            />
+          ) : (
+            <DynamicTable
+              head={{
+                cells: [
+                  { key: 'subject', content: t('exceptions.subject') },
+                  { key: 'scope', content: t('exceptions.spaceGroup') },
+                  { key: 'perms', content: t('exceptions.permissions') },
+                  { key: 'why', content: t('reviews.justification') },
+                  { key: 'exp', content: t('exceptions.expires') },
+                  { key: 'by', content: t('exceptions.grantedBy') },
+                  { key: 'review', content: t('exceptions.review') },
+                ],
+              }}
+              rows={items.map((e) => ({
+                key: e.id,
+                cells: [
+                  { key: 's', content: subjectCell(e) },
+                  { key: 'p', content: e.scopeLabel },
+                  { key: 'perm', content: e.permissions.map(permissionLabel).join(', ') },
+                  { key: 'j', content: e.justification },
+                  {
+                    key: 'exp',
+                    content: (
+                      <>
+                        <Box>{expiryLozenge(e.status, e.expiresAt, now)}</Box>
+                        <NoWrap>
+                          <Text color="color.text.subtle">{formatLocal(e.expiresAt)}</Text>
+                        </NoWrap>
+                      </>
+                    ),
+                  },
+                  { key: 'by', content: e.grantedByName },
+                  {
+                    key: 'r',
+                    content: (
+                      <span data-ar-record="">
+                        <LinkButton
+                          ariaLabel={
+                            t('campaigns.openReview') + ' · ' + e.subjectName + ' · ' + e.scopeLabel
+                          }
+                          onClick={() => go('reviews', { reviewId: e.reviewId })}
+                        >
+                          {t('campaigns.openReview')}
+                        </LinkButton>
+                      </span>
+                    ),
+                  },
+                ],
+              }))}
+              emptyView={
+                <EmptyState
+                  headingLevel={2}
+                  headingSize="xsmall"
+                  primaryAction={
+                    <span data-ar-reset="">
+                      <Button onClick={() => setStatus('active')}>{t('table.filter.clear')}</Button>
+                    </span>
+                  }
+                  header={t('exceptions.noExceptions')}
+                  description={t('exceptions.nothingMatchesThisFilter')}
+                />
+              }
+            />
+          )}
+          {pager()}
+        </Stack>
+      </div>
     </PageFrame>
   );
 }

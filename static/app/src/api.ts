@@ -1,14 +1,73 @@
 import { invoke } from '@forge/bridge';
 import { t } from './i18n';
-import { trServer } from './i18n/server';
+import { translatedError } from './i18n/server';
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string; forbidden?: boolean };
 
+export class AccessDenied extends Error {}
+
+const timedReads = new Set([
+  'getStatus',
+  'getOverview',
+  'getSample',
+  'listSnapshots',
+  'getSnapshot',
+  'listProjects',
+  'exploreProjects',
+  'projectAccess',
+  'exploreGroups',
+  'groupDetail',
+  'exploreSeats',
+  'explorePeople',
+  'personAccess',
+  'globalPermissions',
+  'getChanges',
+  'accessMatrix',
+  'listReviews',
+  'getReview',
+  'getVerifyJob',
+  'listExceptions',
+  'listAlerts',
+  'getWeeklyDigest',
+  'listCampaigns',
+  'previewCampaign',
+  'getCampaignRun',
+  'listRemediation',
+  'getEvidencePack',
+  'getSettings',
+  'getEdition',
+  'getActivity',
+  'getExposure',
+  'getAuditChanges',
+  'getPolicies',
+  'getPolicyEvidence',
+  'getMyAssignment',
+]);
+
+async function request(key: string, payload: Record<string, unknown>) {
+  const pending = invoke(key, payload);
+  if (!timedReads.has(key)) return pending;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      pending,
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error(t('api.somethingWentWrong'))), 20_000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 /** Resolvers answer { ok, data } | { ok: false, error } (MarginRadar convention); unwrap or throw. */
 export async function call<T>(key: string, payload: Record<string, unknown> = {}): Promise<T> {
-  const r = (await invoke(key, payload)) as Result<T> | undefined;
+  const r = (await request(key, payload)) as Result<T> | undefined;
   if (!r || typeof r !== 'object' || !('ok' in r)) throw new Error(t('api.unexpectedResponse'));
-  if (!r.ok) throw new Error(r.error);
+  if (!r.ok) {
+    if (r.forbidden) throw new AccessDenied(t('api.noAccess'));
+    throw new Error(r.error);
+  }
   return r.data;
 }
 
@@ -18,7 +77,13 @@ const rawErrorText = (e: unknown) =>
 /** User-facing error text; the generic Forge payload message is never shown as-is (R-9.5). */
 export const errorText = (e: unknown) => {
   const text = rawErrorText(e);
-  return /request payload is not valid/i.test(text) ? t('api.invalidValues') : trServer(text);
+  if (e instanceof AccessDenied) return t('api.noAccess');
+  if (/request payload is not valid/i.test(text)) return t('api.invalidValues');
+  if (text === t('shared.incompleteReport') || text === 'No snapshot to export')
+    return t('shared.incompleteReport');
+  if (text === t('api.unexpectedResponse') || text === t('reviewsView.emptyEvidencePack'))
+    return text;
+  return translatedError(text) ?? t('api.somethingWentWrong');
 };
 
 // ---------- shared types (mirror src/api) ----------
@@ -290,6 +355,7 @@ export type Limitations = {
 };
 
 export type ReviewDetail = {
+  requireKeepNote?: boolean;
   review: ReviewSummary & {
     createdByName: string | null;
     signedByName: string | null;

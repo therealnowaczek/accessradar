@@ -1,10 +1,12 @@
+import { ProgressButton } from './ProgressButton';
+import { Box } from '@atlaskit/primitives/compiled/box';
+import { cssMap } from '@atlaskit/css';
 import { t } from './i18n';
 import { snapshotStatLabel } from './snapshotStats';
 import { trServer } from './i18n/server';
 import EmptyState from '@atlaskit/empty-state';
-import { createContext, useCallback, useContext, type ReactNode } from 'react';
-import Button from '@atlaskit/button/new';
-import { Box, Stack, Text, xcss } from '@atlaskit/primitives';
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { Stack, Text } from '@atlaskit/primitives';
 import ProgressBar from '@atlaskit/progress-bar';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { call, errorText, type Snapshot, type Status } from './api';
@@ -16,7 +18,7 @@ import type { ViewId } from './routes';
 import { useToast } from './Toast';
 import { FilterBar } from './ui';
 
-const progressStyles = xcss({ maxWidth: '35rem' });
+const progressStyles = cssMap({ root: { maxWidth: '35rem' } });
 
 export type Params = Record<string, string>;
 
@@ -55,7 +57,7 @@ export function useRefresh(reload: () => Promise<boolean>) {
   const toast = useToast();
   const [refresh, refreshing] = useAction(async () => {
     if (await reload()) toast.success(t('shared.dataRefreshed'));
-    else toast.error(t('shared.couldNotRefresh'), t('shared.tryAgainInAMoment'));
+    // A failed read already has a persistent retry near its stale content.
   });
   return { refresh, refreshing };
 }
@@ -68,21 +70,23 @@ export function useTakeSnapshot(
   const toast = useToast();
   const { status } = useApp();
   const [run, busy] = useAction(async () => {
+    if (status.loading || status.data?.active || status.error) return;
     try {
       const r = await call<{ created: boolean; seq: number }>('startSnapshot', { trigger });
+      if (typeof r?.created !== 'boolean' || !Number.isSafeInteger(r.seq) || r.seq < 1)
+        throw new Error(t('api.unexpectedResponse'));
       toast.success(
         r.created
           ? t('shared.snapshotStarted', { seq: r.seq })
           : t('shared.snapshotAlreadyRunning', { seq: r.seq }),
-        t('shared.keepWorkingProgressUpdates'),
       );
-      void status.reload();
-      onStarted?.();
+      await Promise.all([status.reload(), onStarted?.()]);
     } catch (e) {
       toast.error(t('getStarted.snapshotCouldNotStart'), errorText(e));
+      await status.reload();
     }
   });
-  return { run, busy };
+  return { run, busy, blocked: busy || status.loading || !!status.data?.active || !!status.error };
 }
 
 const stepLabel = (step: string): string => {
@@ -107,21 +111,20 @@ const stepLabel = (step: string): string => {
 /** Live progress of the running snapshot; polls status while active. */
 export function SnapshotProgress({ active }: { active: Snapshot }) {
   const { status } = useApp();
-  usePoll(true, () => {
-    status.reload();
-  });
+  usePoll(!status.loading, status.reload);
   const p = active.progress;
   const value = p?.batches ? Math.min(1, (p.batch + 1) / Math.max(1, p.batches)) : undefined;
   const counts = p?.counts ? Object.entries(p.counts).filter(([, n]) => n) : [];
   return (
     <SectionMessage
       appearance="information"
+      iconLabel={t('message.information')}
       title={t(active.status === 'queued' ? 'shared.snapshotQueued' : 'shared.snapshotRunning', {
         seq: active.seq,
       })}
       headingLevel="h2"
     >
-      <Box xcss={progressStyles}>
+      <Box xcss={progressStyles.root}>
         <Stack space="space.075">
           <ProgressBar
             value={value}
@@ -155,20 +158,29 @@ export function SnapshotProgress({ active }: { active: Snapshot }) {
  * Shown wherever a view needs data and no snapshot exists yet. Pass `headingSize="xsmall"` when it
  * sits among other sections or under pickers (R-8.6); alone on a page it keeps the default size.
  */
-export function NoSnapshot({ what, headingSize }: { what: string; headingSize?: 'xsmall' }) {
+type NoSnapshotProps = { headingSize?: 'xsmall' } & (
+  { what: string; description?: never } | { description: string; what?: never }
+);
+export function NoSnapshot({ what, description, headingSize }: NoSnapshotProps) {
   const { status } = useApp();
   const take = useTakeSnapshot();
   const active = status.data?.active;
   if (active) return <SnapshotProgress active={active} />;
   return (
     <EmptyState
+      headingLevel={2}
       headingSize={headingSize}
       header={t('shared.noSnapshotYet')}
-      description={t('shared.takeFirstSnapshotToSee', { what })}
+      description={description ?? t('shared.takeFirstSnapshotToSee', { what })}
       primaryAction={
-        <Button appearance="primary" isLoading={take.busy} onClick={() => void take.run()}>
+        <ProgressButton
+          appearance="primary"
+          busy={take.busy}
+          isDisabled={take.blocked}
+          onClick={() => void take.run()}
+        >
           {t('shared.takeSnapshotNow')}
-        </Button>
+        </ProgressButton>
       }
     />
   );
@@ -186,6 +198,7 @@ export function PartialBanner({
   return (
     <SectionMessage
       appearance="warning"
+      iconLabel={t('message.warning')}
       title={t('shared.snapshotPartial', { seq: snapshot.seq })}
       headingLevel="h2"
       actions={
@@ -208,15 +221,28 @@ export function Toolbar({ children }: { children: ReactNode }) {
 /** Runs an export with toasts; exports never leave the browser. */
 export function useExporter() {
   const toast = useToast();
-  return useCallback(
-    async (label: string, fn: () => Promise<unknown> | unknown) => {
+  const [source, setSource] = useState<'menu' | 'evidence' | null>(null);
+  const running = useRef(false);
+  const run = useCallback(
+    async (
+      label: string,
+      fn: () => Promise<unknown> | unknown,
+      trigger: 'menu' | 'evidence' = 'menu',
+    ) => {
+      if (running.current) return;
+      running.current = true;
+      setSource(trigger);
       try {
         await fn();
         toast.success(t('shared.exportDownloaded', { label }));
       } catch (e) {
         toast.error(t('shared.exportFailed', { label }), errorText(e));
+      } finally {
+        running.current = false;
+        setSource(null);
       }
     },
     [toast],
   );
+  return { run, busy: source !== null, source };
 }

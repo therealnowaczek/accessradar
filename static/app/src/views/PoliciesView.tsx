@@ -1,22 +1,25 @@
-import Button, { IconButton } from '@atlaskit/button/new';
-import { DropdownItem } from '@atlaskit/dropdown-menu';
+import { ProgressIconButton, ProgressButton } from '../ProgressButton';
+import IssueAnchor from '@atlaskit/button/link';
+import { Box } from '@atlaskit/primitives/compiled/box';
+import { RadioGroup } from '@atlaskit/radio';
+import { OptionPicker } from '../OptionPicker';
+import Button from '@atlaskit/button/default/button';
 import EmptyState from '@atlaskit/empty-state';
 import RefreshIcon from '@atlaskit/icon/core/refresh';
 import { Inline, Stack, Text } from '@atlaskit/primitives';
 import SectionMessage from '@atlaskit/section-message';
-import Select from '@atlaskit/select';
-import Textfield from '@atlaskit/textfield';
+import { EditForm, ValidatedField } from '../EditForm';
 import Toggle from '@atlaskit/toggle';
 import { router } from '@forge/bridge';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import DynamicTable from '../Table';
 import { call, errorText } from '../api';
-import { Section, RowMenu } from '../components';
+import { NoFilterResults, Section, RowActions } from '../components';
 import { useConfirm } from '../Confirm';
 import { useCall } from '../data';
-import { DrawerBody, DrawerFooter, LevelDrawer, type DrawerLevel } from '../Drawer';
+import { DrawerBody, LevelSidePanel, type DrawerLevel } from '../Drawer';
 import { downloadCsv, downloadJson } from '../export/download';
-import { formatLocal, permissionLabel } from '../format';
+import { formatLocal, getFormatLocale, permissionLabel } from '../format';
 import { t, type MessageKey } from '../i18n';
 import { navItem } from '../routes';
 import { useApp, useRefresh } from '../shared';
@@ -24,10 +27,12 @@ import { ActionsHeader } from '../skeletonTable';
 import { SkeletonRoot } from '../skeletons';
 import { useToast } from '../Toast';
 import {
+  Details,
   ErrorState,
   FilterBar,
   FilterSelect,
   FormField,
+  RadioField,
   LinkButton,
   Metric,
   MetricGrid,
@@ -39,6 +44,7 @@ import {
   PlanNote,
   staleNotice,
   ToggleField,
+  RequiredLegend,
 } from '../ui';
 
 type RuleType =
@@ -156,8 +162,47 @@ export function whyLines(v: Pick<Violation, 'why'>): string[] {
 
 type Opt = { label: string; value: string };
 
+function IssueLink({ issueKey }: { issueKey: string }) {
+  const { siteUrl } = useApp();
+  const pending = useRef(false);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+
+  async function openIssue() {
+    if (pending.current) return;
+    pending.current = true;
+    setFailedKey(null);
+    try {
+      await router.open(`/browse/${issueKey}`);
+    } catch {
+      setFailedKey(issueKey);
+    } finally {
+      pending.current = false;
+    }
+  }
+  return (
+    <Stack space="space.050" alignInline="start">
+      <IssueAnchor
+        href={`${siteUrl ?? ''}/browse/${issueKey}`}
+        appearance="subtle"
+        spacing="compact"
+        onClick={(event) => {
+          event.preventDefault();
+          void openIssue();
+        }}
+      >
+        {issueKey}
+      </IssueAnchor>
+      {failedKey === issueKey ? (
+        <Box role="alert">
+          <Text color="color.text.danger">{t('issue.openFailed')}</Text>
+        </Box>
+      ) : null}
+    </Stack>
+  );
+}
+
 export function PoliciesView() {
-  const { status, siteUrl } = useApp();
+  const { status } = useApp();
   const toast = useToast();
   const meta = navItem('policies');
   const locked = status.data?.edition?.features?.policyRules === false;
@@ -165,6 +210,7 @@ export function PoliciesView() {
   const [drawer, setDrawer] = useState<DrawerLevel[]>([]);
   const [confirmDialog, confirm] = useConfirm();
   const [evaluating, setEvaluating] = useState(false);
+  const [workItemsSaved, setWorkItemsSaved] = useState(false);
   const [policyFilter, setPolicyFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('active');
   const { refresh, refreshing } = useRefresh(async () => {
@@ -224,16 +270,20 @@ export function PoliciesView() {
       description={meta.description}
       actions={
         <>
-          <IconButton
+          <ProgressIconButton
             icon={RefreshIcon}
             label={t('getStarted.refresh')}
-            isLoading={refreshing}
+            busy={refreshing}
             onClick={() => void refresh()}
           />
           {!locked && data.data ? (
-            <Button isLoading={evaluating} isDisabled={evaluating} onClick={() => void evaluate()}>
+            <ProgressButton
+              busy={evaluating}
+              isDisabled={evaluating}
+              onClick={() => void evaluate()}
+            >
               {t('policies.evaluateNow')}
-            </Button>
+            </ProgressButton>
           ) : null}
           {/* R-3.2: with no policies the empty state carries the only "Add policy" CTA. */}
           {!locked && data.data && data.data.policies.length > 0 ? (
@@ -293,6 +343,27 @@ export function PoliciesView() {
     );
 
   const d = data.data;
+  const editWorkItems = () => {
+    setWorkItemsSaved(false);
+    setDrawer([
+      {
+        key: 'work-items',
+        title: t('policies.editWorkItems'),
+        description: t('policies.workItemsReadOnly'),
+        content: (
+          <WorkItemsForm
+            initial={d.workItems}
+            onCancel={() => setDrawer([])}
+            onSaved={() => {
+              setDrawer([]);
+              setWorkItemsSaved(true);
+              reload();
+            }}
+          />
+        ),
+      },
+    ]);
+  };
   const names = new Map(d.policies.map((p) => [p.id, p.name]));
   const active = d.policies.filter((p) => p.enabled).length;
   const openViolations = d.violations.filter((v) => v.status !== 'resolved');
@@ -326,7 +397,7 @@ export function PoliciesView() {
   };
 
   return (
-    <PageFrame notice={staleNotice(data)} header={header}>
+    <PageFrame notice={staleNotice(data) ?? staleNotice(status)} header={header}>
       <Stack space="space.300">
         <MetricGrid>
           <Metric
@@ -364,7 +435,7 @@ export function PoliciesView() {
           title={t('policies.rulesTitle')}
           description={t('policies.rulesDescription')}
           action={
-            <Inline space="space.100">
+            <Inline space="space.100" shouldWrap>
               <Button onClick={() => void exportEvidence('json')}>
                 {t('policies.exportJson')}
               </Button>
@@ -374,6 +445,7 @@ export function PoliciesView() {
         >
           {!d.policies.length ? (
             <EmptyState
+              headingLevel={3}
               headingSize="xsmall"
               header={t('policies.noPolicies')}
               description={t('policies.noPoliciesDescription')}
@@ -444,7 +516,7 @@ export function PoliciesView() {
                     key: 'on',
                     content: (
                       <Toggle
-                        label={t('policies.colEnabled')}
+                        label={t('policies.colEnabled') + ' ' + p.name}
                         isChecked={p.enabled}
                         onChange={(e) =>
                           void act(
@@ -459,28 +531,27 @@ export function PoliciesView() {
                   {
                     key: 'act',
                     content: (
-                      <RowMenu label={t('policies.actionsFor', { name: p.name })}>
-                        <DropdownItem onClick={() => openForm(p)}>
-                          {t('policies.edit')}
-                        </DropdownItem>
-                        <DropdownItem
-                          onClick={() =>
-                            confirm({
-                              title: t('policies.deleteTitle'),
-                              body: t('policies.deleteBody', { name: p.name }),
-                              confirmLabel: t('policies.delete'),
-                              onConfirm: () =>
-                                act(
-                                  () => call('deletePolicy', { id: p.id }),
-                                  t('policies.deleted'),
-                                  t('policies.saveFailed'),
-                                ),
-                            })
-                          }
-                        >
-                          {t('policies.delete')}
-                        </DropdownItem>
-                      </RowMenu>
+                      <RowActions
+                        name={p.name}
+                        items={[
+                          { label: t('policies.edit'), onClick: () => openForm(p) },
+                          {
+                            label: t('policies.delete'),
+                            onClick: () =>
+                              confirm({
+                                title: t('policies.deleteTitle'),
+                                body: t('policies.deleteBody', { name: p.name }),
+                                confirmLabel: t('policies.delete'),
+                                onConfirm: () =>
+                                  act(
+                                    () => call('deletePolicy', { id: p.id }),
+                                    t('policies.deleted'),
+                                    t('policies.saveFailed'),
+                                  ),
+                              }),
+                          },
+                        ]}
+                      />
                     ),
                   },
                 ],
@@ -535,11 +606,22 @@ export function PoliciesView() {
             />
           </FilterBar>
           {!violations.length ? (
-            <EmptyState
-              headingSize="xsmall"
-              header={t('policies.noViolations')}
-              description={t('policies.noViolationsDescription')}
-            />
+            policyFilter || statusFilter !== 'active' ? (
+              <NoFilterResults
+                headingLevel={3}
+                onClear={() => {
+                  setPolicyFilter('');
+                  setStatusFilter('active');
+                }}
+              />
+            ) : (
+              <EmptyState
+                headingLevel={3}
+                headingSize="xsmall"
+                header={t('policies.noViolations')}
+                description={t('policies.noViolationsDescription')}
+              />
+            )
           ) : (
             <DynamicTable
               rowsPerPage={15}
@@ -607,11 +689,7 @@ export function PoliciesView() {
                   {
                     key: 'issue',
                     content: v.issueKey ? (
-                      <LinkButton
-                        onClick={() => void router.open(`${siteUrl ?? ''}/browse/${v.issueKey}`)}
-                      >
-                        {v.issueKey}
-                      </LinkButton>
+                      <IssueLink key={v.issueKey} issueKey={v.issueKey} />
                     ) : v.status !== 'resolved' && d.workItems?.enabled ? (
                       <LinkButton
                         onClick={() =>
@@ -633,26 +711,31 @@ export function PoliciesView() {
                     key: 'act',
                     content:
                       v.status === 'resolved' ? null : (
-                        <RowMenu label={t('policies.actionsFor', { name: v.actorLabel })}>
-                          <DropdownItem onClick={() => openWhy(v, names.get(v.policyId) ?? '')}>
-                            {t('policies.showWhy')}
-                          </DropdownItem>
-                          <DropdownItem
-                            onClick={() =>
-                              void act(
-                                () =>
-                                  call('setViolationStatus', {
-                                    id: v.id,
-                                    status: v.status === 'open' ? 'acknowledged' : 'open',
-                                  }),
-                                t('policies.statusUpdated'),
-                                t('policies.saveFailed'),
-                              )
-                            }
-                          >
-                            {v.status === 'open' ? t('policies.acknowledge') : t('policies.reopen')}
-                          </DropdownItem>
-                        </RowMenu>
+                        <RowActions
+                          name={v.actorLabel}
+                          items={[
+                            {
+                              label: t('policies.showWhy'),
+                              onClick: () => openWhy(v, names.get(v.policyId) ?? ''),
+                            },
+                            {
+                              label:
+                                v.status === 'open'
+                                  ? t('policies.acknowledge')
+                                  : t('policies.reopen'),
+                              onClick: () =>
+                                act(
+                                  () =>
+                                    call('setViolationStatus', {
+                                      id: v.id,
+                                      status: v.status === 'open' ? 'acknowledged' : 'open',
+                                    }),
+                                  t('policies.statusUpdated'),
+                                  t('policies.saveFailed'),
+                                ),
+                            },
+                          ]}
+                        />
                       ),
                   },
                 ],
@@ -665,11 +748,37 @@ export function PoliciesView() {
           card
           title={t('policies.workItemsTitle')}
           description={t('policies.workItemsDescription')}
+          action={
+            <Inline shouldWrap alignBlock="center" space="space.100">
+              {workItemsSaved && (
+                <Box role="status">
+                  <Text color="color.text.success">{t('policies.workItemsSaved')}</Text>
+                </Box>
+              )}
+              <Button aria-label={t('policies.editWorkItems')} onClick={editWorkItems}>
+                {t('settings.edit')}
+              </Button>
+            </Inline>
+          }
         >
-          <WorkItemsForm initial={d.workItems} onSaved={reload} />
+          <Details
+            rows={[
+              [
+                t('policies.workItemsEnable'),
+                d.workItems?.enabled ? t('settings.on') : t('settings.off'),
+              ],
+              [t('policies.workItemsProject'), d.workItems?.projectKey || ''],
+              [t('policies.workItemsType'), d.workItems?.issueType || ''],
+              [t('policies.workItemsLabels'), d.workItems?.labels.join(', ') || ''],
+              [
+                t('policies.workItemsAuto'),
+                d.workItems?.autoCreate ? t('settings.on') : t('settings.off'),
+              ],
+            ]}
+          />
         </Section>
       </Stack>
-      <LevelDrawer
+      <LevelSidePanel
         levels={drawer}
         onBack={() => setDrawer((l) => l.slice(0, -1))}
         onClose={() => setDrawer([])}
@@ -691,7 +800,7 @@ function WhyBody({ v }: { v: Violation }) {
         </Text>
         <PathList paths={whyLines(v)} />
         {v.why?.partial ? (
-          <SectionMessage appearance="warning">
+          <SectionMessage appearance="warning" iconLabel={t('message.warning')}>
             <Text as="p">{t('policies.whyPartial')}</Text>
           </SectionMessage>
         ) : null}
@@ -718,6 +827,29 @@ type Draft = {
   autoCreateIssue: boolean;
 };
 
+const splitUnique = (values: string) => [
+  ...new Set(
+    values
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean),
+  ),
+];
+const requiredText = (value: string, max: number, required = true) =>
+  required && !value.trim()
+    ? t('form.enterValue')
+    : value.trim().length > max
+      ? t('form.maxLength', { max })
+      : undefined;
+function keyError(value: string, required: boolean, permission = false) {
+  const key = value.trim();
+  if (!key) return required ? t('form.enterValue') : undefined;
+  const valid = permission
+    ? /^[A-Z][A-Z0-9_]{1,63}$/.test(key.toUpperCase())
+    : /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key);
+  return valid ? undefined : t('policies.keyFormat', { min: permission ? 2 : 1 });
+}
+
 function PolicyForm({
   policy,
   onCancel,
@@ -728,7 +860,7 @@ function PolicyForm({
   onSaved: () => void;
 }) {
   const toast = useToast();
-  const [d, setD] = useState<Draft>({
+  const [initial] = useState<Draft>({
     name: policy?.name ?? '',
     description: policy?.description ?? '',
     ruleType: policy?.ruleType ?? 'forbidden_actor_space',
@@ -743,207 +875,169 @@ function PolicyForm({
     enabled: policy?.enabled ?? true,
     autoCreateIssue: policy?.autoCreateIssue ?? false,
   });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [d, setD] = useState(initial);
+  const [attempted, setAttempted] = useState(false);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const ruleOpts = RULE_TYPES.map((r) => ({ label: ruleLabel(r), value: r }));
-  const sevOpts: Array<{ label: string; value: Severity }> = (
-    ['low', 'medium', 'high'] as Severity[]
-  ).map((s) => ({ label: severityLabel(s), value: s }));
+  const sevOpts = (['low', 'medium', 'high'] as const).map((value) => ({
+    name: 'policy-severity',
+    label: severityLabel(value),
+    value,
+  }));
   const needsSpace = d.ruleType !== 'max_site_admins';
-  const save = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      await call('savePolicy', {
-        ...(policy ? { id: policy.id } : {}),
-        name: d.name,
-        description: d.description,
-        ruleType: d.ruleType,
-        severity: d.severity,
-        spaceKey: d.spaceKey,
-        permissionKey: d.permissionKey,
-        targetAccountId: d.targetAccountId,
-        targetGroupName: d.targetGroupName,
-        allowedGroups: d.allowedGroups
-          .split(',')
-          .map((g) => g.trim())
-          .filter(Boolean),
-        maxCount: d.maxCount === '' ? null : Number(d.maxCount),
-        enabled: d.enabled,
-        autoCreateIssue: d.autoCreateIssue,
-      });
-      toast.success(policy ? t('policies.saved') : t('policies.created'));
-      onSaved();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
+  const actor = d.ruleType === 'forbidden_actor_space';
+  const needsPermission = d.ruleType === 'forbidden_permission';
+  const groupsRule = d.ruleType === 'allowed_groups_only_space';
+  const allowedGroups = needsSpace ? splitUnique(d.allowedGroups) : [];
+  const max = Number(d.maxCount);
+  const invalid = {
+    name: requiredText(d.name, 200),
+    description: requiredText(d.description, 1000, false),
+    spaceKey: needsSpace ? keyError(d.spaceKey, !needsPermission) : undefined,
+    permissionKey:
+      actor || needsPermission ? keyError(d.permissionKey, needsPermission, true) : undefined,
+    targetAccountId:
+      actor && d.targetAccountId.trim() && !/^[\w:-]{1,128}$/.test(d.targetAccountId.trim())
+        ? t('policies.accountFormat')
+        : undefined,
+    targetGroupName: actor
+      ? d.targetAccountId.trim() && d.targetGroupName.trim()
+        ? t('policies.oneTarget')
+        : requiredText(d.targetGroupName, 255, false)
+      : undefined,
+    allowedGroups:
+      groupsRule && !allowedGroups.length
+        ? t('form.enterValue')
+        : allowedGroups.length > 50 || allowedGroups.some((group) => group.length > 255)
+          ? t('policies.groupsLimit')
+          : undefined,
+    maxCount:
+      !needsSpace && (!d.maxCount.trim() || !Number.isInteger(max) || max < 0 || max > 10000)
+        ? t('settings.wholeNumber', { min: 0, max: (10000).toLocaleString(getFormatLocale()) })
+        : undefined,
   };
+  const save = async () => {
+    await call('savePolicy', {
+      ...(policy ? { id: policy.id } : {}),
+      name: d.name.trim(),
+      description: d.description.trim(),
+      ruleType: d.ruleType,
+      severity: d.severity,
+      spaceKey: needsSpace ? d.spaceKey.trim() : null,
+      permissionKey: actor || needsPermission ? d.permissionKey.trim() : null,
+      targetAccountId: actor ? d.targetAccountId.trim() : null,
+      targetGroupName: actor ? d.targetGroupName.trim() : null,
+      allowedGroups,
+      maxCount: needsSpace ? null : max,
+      enabled: d.enabled,
+      autoCreateIssue: d.autoCreateIssue,
+    });
+    toast.success(policy ? t('policies.saved') : t('policies.created'));
+    onSaved();
+  };
+  const field = (
+    key: keyof typeof invalid,
+    label: MessageKey,
+    required = false,
+    helper?: MessageKey,
+  ) => (
+    <ValidatedField
+      key={key}
+      label={t(label)}
+      required={required}
+      helper={helper ? t(helper) : undefined}
+      value={d[key]}
+      onChange={(value) => set(key, value)}
+      attempted={attempted}
+      error={invalid[key]}
+      number={key === 'maxCount'}
+    />
+  );
   return (
-    <>
-      <DrawerBody>
-        <Stack space="space.300">
-          <FormField label={t('policies.fieldName')}>
-            {(id) => (
-              <Textfield
-                id={id}
-                value={d.name}
-                onChange={(e) => set('name', e.currentTarget.value)}
-              />
-            )}
-          </FormField>
-          <FormField label={t('policies.fieldDescription')}>
-            {(id) => (
-              <Textfield
-                id={id}
-                value={d.description}
-                onChange={(e) => set('description', e.currentTarget.value)}
-              />
-            )}
-          </FormField>
-          <FormField
-            label={t('policies.fieldRuleType')}
-            helper={t(`policies.ruleHelp.${d.ruleType}` as MessageKey)}
-          >
-            {(id) => (
-              <Select
-                inputId={id}
-                menuPosition="fixed"
-                options={ruleOpts}
-                value={ruleOpts.find((o) => o.value === d.ruleType)}
-                onChange={(o) =>
-                  set('ruleType', ((o as Opt | null)?.value as RuleType) ?? d.ruleType)
-                }
-              />
-            )}
-          </FormField>
-          <FormField label={t('policies.fieldSeverity')}>
-            {(id) => (
-              <Select
-                inputId={id}
-                menuPosition="fixed"
-                options={sevOpts}
-                value={sevOpts.find((o) => o.value === d.severity)}
-                onChange={(o) =>
-                  set('severity', ((o as Opt | null)?.value as Severity) ?? d.severity)
-                }
-              />
-            )}
-          </FormField>
-          {needsSpace ? (
-            <FormField
-              label={t('policies.fieldSpace')}
-              helper={
-                d.ruleType === 'forbidden_permission' ? t('policies.fieldSpaceOptional') : undefined
-              }
-            >
-              {(id) => (
-                <Textfield
-                  id={id}
-                  value={d.spaceKey}
-                  onChange={(e) => set('spaceKey', e.currentTarget.value)}
-                />
-              )}
-            </FormField>
-          ) : null}
-          {d.ruleType !== 'max_site_admins' && d.ruleType !== 'allowed_groups_only_space' ? (
-            <FormField
-              label={t('policies.fieldPermission')}
-              helper={t('policies.fieldPermissionHelp')}
-            >
-              {(id) => (
-                <Textfield
-                  id={id}
-                  value={d.permissionKey}
-                  onChange={(e) => set('permissionKey', e.currentTarget.value)}
-                />
-              )}
-            </FormField>
-          ) : null}
-          {d.ruleType === 'forbidden_actor_space' ? (
-            <>
-              <FormField label={t('policies.fieldAccount')} helper={t('policies.fieldAccountHelp')}>
-                {(id) => (
-                  <Textfield
-                    id={id}
-                    value={d.targetAccountId}
-                    onChange={(e) => set('targetAccountId', e.currentTarget.value)}
-                  />
-                )}
-              </FormField>
-              <FormField label={t('policies.fieldGroup')}>
-                {(id) => (
-                  <Textfield
-                    id={id}
-                    value={d.targetGroupName}
-                    onChange={(e) => set('targetGroupName', e.currentTarget.value)}
-                  />
-                )}
-              </FormField>
-            </>
-          ) : null}
-          {d.ruleType !== 'max_site_admins' ? (
-            <FormField
-              label={t('policies.fieldAllowedGroups')}
-              helper={t('policies.fieldAllowedGroupsHelp')}
-            >
-              {(id) => (
-                <Textfield
-                  id={id}
-                  value={d.allowedGroups}
-                  onChange={(e) => set('allowedGroups', e.currentTarget.value)}
-                />
-              )}
-            </FormField>
-          ) : (
-            <FormField label={t('policies.fieldMaxCount')}>
-              {(id) => (
-                <Textfield
-                  id={id}
-                  type="number"
-                  value={d.maxCount}
-                  onChange={(e) => set('maxCount', e.currentTarget.value)}
-                />
-              )}
-            </FormField>
-          )}
-          <ToggleField
-            label={t('policies.fieldEnabled')}
-            isChecked={d.enabled}
-            onChange={(v) => set('enabled', v)}
+    <EditForm
+      dirty={JSON.stringify(d) !== JSON.stringify(initial)}
+      create={!policy}
+      onSave={save}
+      onCancel={onCancel}
+      invalid={Object.values(invalid).some(Boolean)}
+      onInvalid={() => setAttempted(true)}
+      label={policy ? t('settings.save') : t('policies.addPolicy')}
+    >
+      <RequiredLegend />
+      {field('name', 'policies.fieldName', true)}
+      {field('description', 'policies.fieldDescription')}
+      <FormField
+        label={t('policies.fieldRuleType')}
+        helper={t(`policies.ruleHelp.${d.ruleType}` as MessageKey)}
+      >
+        {(id) => (
+          <OptionPicker
+            aria-label={t('policies.fieldRuleType')}
+            inputId={id}
+            options={ruleOpts}
+            value={ruleOpts.find((o) => o.value === d.ruleType)}
+            onChange={(o) => set('ruleType', ((o as Opt | null)?.value as RuleType) ?? d.ruleType)}
           />
-          <ToggleField
-            label={t('policies.fieldAutoCreate')}
-            helper={t('policies.fieldAutoCreateHelp')}
-            isChecked={d.autoCreateIssue}
-            onChange={(v) => set('autoCreateIssue', v)}
-          />
-          {error ? (
-            <SectionMessage appearance="error" title={t('policies.saveFailed')} headingLevel="h3">
-              <Text as="p">{error}</Text>
-            </SectionMessage>
-          ) : null}
-        </Stack>
-      </DrawerBody>
-      <DrawerFooter onCancel={onCancel}>
-        <Button
-          appearance="primary"
-          isLoading={busy}
-          isDisabled={!d.name.trim()}
-          onClick={() => void save()}
-        >
-          {t('policies.save')}
-        </Button>
-      </DrawerFooter>
-    </>
+        )}
+      </FormField>
+      <RadioField label={t('policies.fieldSeverity')}>
+        <RadioGroup
+          options={sevOpts}
+          value={d.severity}
+          onChange={(event) => set('severity', event.currentTarget.value as Severity)}
+        />
+      </RadioField>
+      {needsSpace &&
+        field(
+          'spaceKey',
+          'policies.fieldSpace',
+          !needsPermission,
+          needsPermission ? 'policies.fieldSpaceOptional' : undefined,
+        )}
+      {(actor || needsPermission) &&
+        field(
+          'permissionKey',
+          'policies.fieldPermission',
+          needsPermission,
+          actor ? 'policies.fieldPermissionHelp' : undefined,
+        )}
+      {actor &&
+        field('targetAccountId', 'policies.fieldAccount', false, 'policies.fieldAccountHelp')}
+      {actor && field('targetGroupName', 'policies.fieldGroup')}
+      {needsSpace
+        ? field(
+            'allowedGroups',
+            'policies.fieldAllowedGroups',
+            groupsRule,
+            'policies.fieldAllowedGroupsHelp',
+          )
+        : field('maxCount', 'policies.fieldMaxCount', true)}
+      <ToggleField
+        label={t('policies.fieldEnabled')}
+        isChecked={d.enabled}
+        onChange={(v) => set('enabled', v)}
+      />
+      <ToggleField
+        label={t('policies.fieldAutoCreate')}
+        helper={t('policies.fieldAutoCreateHelp')}
+        isChecked={d.autoCreateIssue}
+        onChange={(v) => set('autoCreateIssue', v)}
+      />
+    </EditForm>
   );
 }
 
-function WorkItemsForm({ initial, onSaved }: { initial: WorkItems | null; onSaved: () => void }) {
+function WorkItemsForm({
+  initial,
+  onSaved,
+  onCancel,
+}: {
+  initial: WorkItems | null;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
   const toast = useToast();
-  const [w, setW] = useState<WorkItems>(
+  const [baseline] = useState<WorkItems>(
     initial ?? {
       enabled: false,
       projectKey: '',
@@ -952,83 +1046,72 @@ function WorkItemsForm({ initial, onSaved }: { initial: WorkItems | null; onSave
       autoCreate: false,
     },
   );
+  const [w, setW] = useState(baseline);
   const [labels, setLabels] = useState(w.labels.join(', '));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [attempted, setAttempted] = useState(false);
+  const unique = splitUnique(labels);
+  const projectError = keyError(w.projectKey, w.enabled);
+  const typeError = requiredText(w.issueType, 60);
+  const labelsError =
+    unique.length > 10 || unique.some((label) => label.length > 255 || /\s/.test(label))
+      ? t('policies.labelsLimit')
+      : undefined;
   const save = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      await call('savePolicyWorkItems', {
-        ...w,
-        labels: labels
-          .split(',')
-          .map((l) => l.trim())
-          .filter(Boolean),
-      });
-      toast.success(t('policies.workItemsSaved'));
-      onSaved();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
+    await call('savePolicyWorkItems', {
+      ...w,
+      projectKey: w.projectKey.trim().toUpperCase(),
+      issueType: w.issueType.trim(),
+      labels: unique,
+    });
+    toast.success(t('policies.workItemsSaved'));
+    onSaved();
   };
   return (
-    <Stack space="space.200">
-      <Text as="p" color="color.text.subtle">
-        {t('policies.workItemsReadOnly')}
-      </Text>
+    <EditForm
+      dirty={
+        JSON.stringify(w) !== JSON.stringify(baseline) || labels !== baseline.labels.join(', ')
+      }
+      onSave={save}
+      onCancel={onCancel}
+      invalid={!!(projectError || typeError || labelsError)}
+      onInvalid={() => setAttempted(true)}
+    >
+      <RequiredLegend />
       <ToggleField
         label={t('policies.workItemsEnable')}
         isChecked={w.enabled}
-        onChange={(v) => setW((x) => ({ ...x, enabled: v }))}
+        onChange={(enabled) => setW({ ...w, enabled })}
       />
-      <FormField label={t('policies.workItemsProject')}>
-        {(id) => (
-          <Textfield
-            id={id}
-            value={w.projectKey}
-            onChange={(e) => {
-              const value = e.currentTarget.value;
-              setW((x) => ({ ...x, projectKey: value }));
-            }}
-          />
-        )}
-      </FormField>
-      <FormField label={t('policies.workItemsType')}>
-        {(id) => (
-          <Textfield
-            id={id}
-            value={w.issueType}
-            onChange={(e) => {
-              const value = e.currentTarget.value;
-              setW((x) => ({ ...x, issueType: value }));
-            }}
-          />
-        )}
-      </FormField>
-      <FormField label={t('policies.workItemsLabels')} helper={t('policies.workItemsLabelsHelp')}>
-        {(id) => (
-          <Textfield id={id} value={labels} onChange={(e) => setLabels(e.currentTarget.value)} />
-        )}
-      </FormField>
+      <ValidatedField
+        label={t('policies.workItemsProject')}
+        value={w.projectKey}
+        onChange={(projectKey) => setW({ ...w, projectKey })}
+        required={w.enabled}
+        attempted={attempted}
+        error={projectError}
+      />
+      <ValidatedField
+        label={t('policies.workItemsType')}
+        value={w.issueType}
+        onChange={(issueType) => setW({ ...w, issueType })}
+        required
+        attempted={attempted}
+        error={typeError}
+      />
+      <ValidatedField
+        label={t('policies.workItemsLabels')}
+        value={labels}
+        onChange={setLabels}
+        helper={t('policies.workItemsLabelsHelp')}
+        attempted={attempted}
+        error={labelsError}
+      />
       <ToggleField
         label={t('policies.workItemsAuto')}
         helper={t('policies.workItemsAutoHelp')}
         isChecked={w.autoCreate}
-        onChange={(v) => setW((x) => ({ ...x, autoCreate: v }))}
+        onChange={(autoCreate) => setW({ ...w, autoCreate })}
       />
-      {error ? (
-        <SectionMessage appearance="error" title={t('policies.saveFailed')} headingLevel="h3">
-          <Text as="p">{error}</Text>
-        </SectionMessage>
-      ) : null}
-      <Inline space="space.100">
-        <Button appearance="primary" isLoading={busy} onClick={() => void save()}>
-          {t('policies.save')}
-        </Button>
-      </Inline>
-    </Stack>
+    </EditForm>
   );
 }

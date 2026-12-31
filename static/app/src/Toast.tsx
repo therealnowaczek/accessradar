@@ -1,60 +1,121 @@
+import React, {
+  createContext,
+  useEffect,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { AutoDismissFlag } from '@atlaskit/flag';
+import { FlagGroup } from '@atlaskit/flag/flag-group';
+import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
+import { Text } from '@atlaskit/primitives';
 import { t } from './i18n';
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { AutoDismissFlag, FlagGroup } from '@atlaskit/flag';
-import ErrorIcon from '@atlaskit/icon/core/status-error';
-import SuccessIcon from '@atlaskit/icon/core/status-success';
-import { token } from '@atlaskit/tokens';
 
-type Toast = { id: number; title: string; description?: string; tone: 'success' | 'error' };
+type Notice = { title: string; description?: string };
 type Toaster = {
   success: (title: string, description?: string) => void;
   error: (title: string, description?: string) => void;
 };
 
 const ToastContext = createContext<Toaster>({ success: () => undefined, error: () => undefined });
+const NoticeContext = createContext<{ notice?: Notice; close: () => void }>({
+  close: () => undefined,
+});
 
 export function useToast() {
   return useContext(ToastContext);
 }
 
-/** Non-blocking confirmations for saved/deleted results, announced politely to screen readers. */
-export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const push = useCallback(
-    (tone: Toast['tone']) => (title: string, description?: string) =>
-      setToasts((current) => [
-        ...current.slice(-2),
-        { id: Date.now() + Math.random(), title, description, tone },
-      ]),
-    [],
+/** Errors belong to the current page or panel, independent of the global success flag. */
+export function ActionScope({ children }: { children: React.ReactNode }) {
+  const { success: announce } = useToast();
+  const [notice, setNotice] = useState<Notice>();
+  const actions = useMemo<Toaster>(
+    () => ({
+      success: (title, description) => {
+        setNotice(undefined);
+        announce(title, description);
+      },
+      error: (title, description) => setNotice({ title, description }),
+    }),
+    [announce],
   );
-  const toaster = useMemo<Toaster>(
-    () => ({ success: push('success'), error: push('error') }),
-    [push],
+  const context = useMemo(() => ({ notice, close: () => setNotice(undefined) }), [notice]);
+  return (
+    <ToastContext.Provider value={actions}>
+      <NoticeContext.Provider value={context}>{children}</NoticeContext.Provider>
+    </ToastContext.Provider>
+  );
+}
+
+export function ActionNotice({ page = false }: { page?: boolean }) {
+  const { notice, close } = useContext(NoticeContext);
+  if (!notice) return null;
+  return (
+    <div className={page ? 'page-notice' : undefined} role="alert">
+      <SectionMessage
+        appearance="error"
+        iconLabel={t('message.error')}
+        title={notice.title}
+        headingLevel="h2"
+        actions={<SectionMessageAction onClick={close}>{t('adminNav.close')}</SectionMessageAction>}
+      >
+        <Text as="p">{notice.description || t('shared.tryAgainInAMoment')}</Text>
+      </SectionMessage>
+    </div>
+  );
+}
+
+/** Only success is transient. Use the named ADS group to localize its screen-reader heading. */
+export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const [flag, setFlag] = useState<(Notice & { id: number }) | null>(null);
+  const sequence = useRef(0);
+  const toast = useMemo<Toaster>(
+    () => ({
+      success: (title, description) => setFlag({ title, description, id: ++sequence.current }),
+      error: () => undefined,
+    }),
+    [],
   );
   const dismiss = useCallback(
-    (id: number | string) => setToasts((current) => current.filter((toast) => toast.id !== id)),
+    (id: string | number) => setFlag((old) => (old?.id === id ? null : old)),
     [],
   );
+  // The next interaction takes precedence over a non-actionable success receipt.
+  // Never dismiss the separate, persistent error message this way.
+  useEffect(() => {
+    if (!flag) return;
+    const clear = () => dismiss(flag.id);
+    const over = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest('[data-testid="ar-success"]')) clear();
+    };
+    document.addEventListener('keydown', clear, true);
+    document.addEventListener('pointerdown', clear, true);
+    document.addEventListener('pointermove', over, true);
+    return () => {
+      document.removeEventListener('keydown', clear, true);
+      document.removeEventListener('pointerdown', clear, true);
+      document.removeEventListener('pointermove', over, true);
+    };
+  }, [flag, dismiss]);
   return (
-    <ToastContext.Provider value={toaster}>
-      {children}
-      <FlagGroup onDismissed={dismiss}>
-        {toasts.map((toast) => (
-          <AutoDismissFlag
-            key={toast.id}
-            id={toast.id}
-            title={toast.title}
-            description={toast.description}
-            icon={
-              toast.tone === 'success' ? (
-                <SuccessIcon label={t('toast.success')} color={token('color.icon.success')} />
-              ) : (
-                <ErrorIcon label={t('toast.error')} color={token('color.icon.danger')} />
-              )
-            }
-          />
-        ))}
+    <ToastContext.Provider value={toast}>
+      <ActionScope>{children}</ActionScope>
+      <FlagGroup label={t('toast.notifications')} onDismissed={dismiss}>
+        {flag
+          ? [
+              <AutoDismissFlag
+                key={flag.id}
+                testId="ar-success"
+                id={flag.id}
+                title={flag.description ? flag.title + ' · ' + flag.description : flag.title}
+                appearance="success"
+                headingLevel={2}
+              />,
+            ]
+          : []}
       </FlagGroup>
     </ToastContext.Provider>
   );

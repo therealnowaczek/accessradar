@@ -135,7 +135,7 @@ export function BrandHeader({ subtitle }: { subtitle: string }) {
         <Heading size="xsmall" as="span">
           {t('getStarted.accessradar')}
         </Heading>
-        <Text size="small" color="color.text.subtle">
+        <Text size="small" color="color.text.subtle" maxLines={1}>
           {subtitle}
         </Text>
       </Stack>

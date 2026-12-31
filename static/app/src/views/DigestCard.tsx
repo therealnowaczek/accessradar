@@ -1,5 +1,5 @@
+import { ProgressButton } from '../ProgressButton';
 import { useState } from 'react';
-import Button from '@atlaskit/button/new';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { Stack, Text } from '@atlaskit/primitives';
 import DynamicTable from '../Table';
@@ -66,7 +66,7 @@ export function DigestCard({
   const toast = useToast();
   const res = useCall<{ digest: WeeklyDigest | null }>('getWeeklyDigest');
   const [busy, setBusy] = useState(false);
-  const realtimeLocked =
+  const changeAlertsLocked =
     Boolean(status.data) && status.data?.edition?.features?.changeAlerts === false;
 
   const refresh = async () => {
@@ -89,6 +89,7 @@ export function DigestCard({
     body = (
       <SectionMessage
         appearance="warning"
+        iconLabel={t('message.warning')}
         title={t('digest.unavailable')}
         headingLevel="h3"
         actions={
@@ -204,14 +205,14 @@ export function DigestCard({
       title={t('digest.title')}
       description={t('digest.description')}
       action={
-        <Button onClick={refresh} isLoading={busy}>
+        <ProgressButton onClick={refresh} busy={busy}>
           {t('digest.refresh')}
-        </Button>
+        </ProgressButton>
       }
     >
       {staleNotice(res)}
       {body}
-      {planNote && realtimeLocked ? <PlanNote benefit={t('planGate.realtimeAlerts')} /> : null}
+      {planNote && changeAlertsLocked ? <PlanNote benefit={t('planGate.snapshotAlerts')} /> : null}
     </Section>
   );
 }

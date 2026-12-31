@@ -1,10 +1,10 @@
+import { setGlobalTheme } from '@atlaskit/tokens/set-global-theme';
 import '@atlaskit/css-reset';
 import { view } from '@forge/bridge';
-import { StrictMode, Suspense, lazy, useEffect, useState } from 'react';
+import { StrictMode, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import SectionMessage from '@atlaskit/section-message';
 import { Text } from '@atlaskit/primitives';
-import { errorText } from './api';
 import { setContextTimeZone, setFormatLocale } from './format';
 import { loadLocale, t } from './i18n';
 import { initialView, navItem, screenFor } from './routes';
@@ -36,31 +36,123 @@ export type ForgeContext = {
 
 function App() {
   const [context, setContext] = useState<ForgeContext | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(false);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const profileLocale = useRef<string | undefined>(undefined);
+  const followRetry = useRef(false);
+  const [retrying, setRetrying] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const load = () => {
-    setError('');
-    view
-      .getContext()
-      .then((c) => {
-        const next = c as ForgeContext;
-        setContextTimeZone(next.timezone);
-        setFormatLocale(next.locale);
-        // The catalog is loaded before the first screen renders, so no screen flashes English.
-        return loadLocale(next.locale).then(() => setContext(next));
-      })
-      .catch((e) => setError(errorText(e)));
+    if (retrying) return;
+    setRetrying(true);
+    setAttempt((n) => n + 1);
   };
   useEffect(() => {
+    let current = true;
+    async function applyLanguage(language: string | undefined) {
+      const locale = await loadLocale(language);
+      if (!current) return;
+      document.documentElement.lang = ['pt-BR', 'zh-CN', 'zh-TW'].includes(locale)
+        ? locale
+        : locale.split('-')[0]!;
+    }
+    async function showError() {
+      await applyLanguage(profileLocale.current ?? navigator.language);
+      if (current) {
+        setRetrying(false);
+        setError(true);
+      }
+    }
+    let expired = false;
+    const timeout = window.setTimeout(() => {
+      expired = true;
+      void showError();
+    }, 20_000);
+    async function readProfile() {
+      try {
+        async function readContext() {
+          const result = (await view.getContext()) as ForgeContext;
+          if (!result.moduleKey) {
+            if (current && !expired && result.locale) profileLocale.current = result.locale;
+            throw new Error('Missing module key');
+          }
+          return result;
+        }
+        let next: ForgeContext;
+        try {
+          next = await readContext();
+        } catch {
+          if (!current || expired) return;
+          next = await readContext();
+        }
+        if (!current || expired) return;
+        window.clearTimeout(timeout);
+        await applyLanguage(next.locale);
+        if (!current) return;
+        setContextTimeZone(next.timezone);
+        setFormatLocale(next.locale);
+        followRetry.current =
+          retryButton.current !== null &&
+          document.activeElement === retryButton.current &&
+          document.hasFocus();
+        setRetrying(false);
+        setError(false);
+        setContext(next);
+      } catch {
+        if (!current || expired) return;
+        window.clearTimeout(timeout);
+        await showError();
+      }
+    }
+    void readProfile();
+    return () => {
+      window.clearTimeout(timeout);
+      current = false;
+    };
+  }, [attempt]);
+  useEffect(() => {
+    if (!context || !followRetry.current) return;
+    const observer = new window.MutationObserver(focusHeading);
+    function stop() {
+      observer.disconnect();
+      document.removeEventListener('keydown', stop, true);
+      document.removeEventListener('pointerdown', stop, true);
+    }
+    function focusHeading() {
+      if (document.activeElement !== document.body) return stop();
+      if (document.querySelector('[aria-busy="true"]')) return;
+      const heading = document.querySelector<HTMLElement>('h1');
+      if (!heading) return;
+      stop();
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+    document.addEventListener('keydown', stop, true);
+    document.addEventListener('pointerdown', stop, true);
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['aria-busy'],
+    });
+    focusHeading();
+    return stop;
+  }, [context]);
+  useEffect(() => {
     // Sync Atlassian design tokens (light/dark) with the host product theme.
-    void view.theme.enable();
-    load();
+    void view.theme.enable().catch(() => {
+      // Keep ADS tokens available while the host theme is unavailable.
+      return setGlobalTheme({ colorMode: 'auto', light: 'light', dark: 'dark' });
+    });
   }, []);
   if (error)
     return (
       <ErrorState
         title={t('main.accessradarCouldNotStart')}
-        message={error}
+        message={t('ui.panelRecovery')}
         retry={load}
+        retryRef={retryButton}
+        retrying={retrying}
         headingLevel="h1"
       />
     );
@@ -68,7 +160,12 @@ function App() {
   if (!context) return <AppPhantom />;
   if (context.license && context.license.active !== true) {
     return (
-      <SectionMessage appearance="warning" title={t('main.licenseTitle')} headingLevel="h1">
+      <SectionMessage
+        appearance="warning"
+        iconLabel={t('message.warning')}
+        title={t('main.licenseTitle')}
+        headingLevel="h1"
+      >
         <Text as="p">{t('main.licenseBody')}</Text>
       </SectionMessage>
     );
@@ -95,7 +192,7 @@ function App() {
         description={t('projectReview.reviewWhoHasKeyPermissionsIn')}
       />
     ) : (
-      <AdminPhantom view={first.id} title={first.title} description={first.description} />
+      <AdminPhantom title={first.title} description={first.description} />
     );
   return <Suspense fallback={fallback}>{screen}</Suspense>;
 }

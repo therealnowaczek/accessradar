@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { call, errorText, type Status } from './api';
+import { AccessDenied, call, errorText, type Status } from './api';
 
 export type Loadable<T> = {
   data?: T;
@@ -11,47 +11,70 @@ export type Loadable<T> = {
 
 /** Calls a resolver and re-runs when the key or payload changes. Keeps stale data while reloading. */
 export function useCall<T>(key: string | null, payload: Record<string, unknown> = {}): Loadable<T> {
-  const [state, setState] = useState<{ data?: T; error?: string; loading: boolean }>({
-    loading: key !== null,
-  });
-  const [nonce, setNonce] = useState(0);
-  const waiters = useRef<Array<(ok: boolean) => void>>([]);
   const body = JSON.stringify(payload);
-
-  const reload = useCallback(() => {
-    return new Promise<boolean>((resolve) => {
-      if (key === null) {
-        resolve(false);
-        return;
-      }
-      waiters.current.push(resolve);
-      setNonce((n) => n + 1);
-    });
-  }, [key]);
+  const scope = JSON.stringify([key, body]);
+  const [state, setState] = useState<{ scope: string; data?: T; error?: string; loading: boolean }>(
+    { scope, loading: key !== null },
+  );
+  const [nonce, setNonce] = useState(0);
+  const waiters = useRef<Array<{ scope: string; done: (ok: boolean) => void }>>([]);
+  const reload = useCallback(
+    () =>
+      new Promise<boolean>((done) => {
+        if (key === null) {
+          done(false);
+          return;
+        }
+        waiters.current.push({ scope, done });
+        setNonce((n) => n + 1);
+      }),
+    [key, scope],
+  );
 
   useEffect(() => {
-    if (key === null) return;
+    // Finish obsolete refreshes on a route change. A response for one person or
+    // snapshot must never complete, or populate, the next person's request.
+    return () => {
+      const pending = waiters.current.filter((item) => item.scope === scope);
+      waiters.current = waiters.current.filter((item) => item.scope !== scope);
+      pending.forEach((item) => item.done(false));
+    };
+  }, [scope]);
+
+  useEffect(() => {
+    if (key === null) {
+      setState({ scope, loading: false });
+      return;
+    }
     let alive = true;
-    setState((s) => ({ ...s, loading: true, error: undefined }));
+    const finish = (ok: boolean) => {
+      const pending = waiters.current.filter((item) => item.scope === scope);
+      waiters.current = waiters.current.filter((item) => item.scope !== scope);
+      pending.forEach((item) => item.done(ok));
+    };
+    setState((s) => ({ scope, data: s.scope === scope ? s.data : undefined, loading: true }));
     call<T>(key, JSON.parse(body))
       .then((data) => {
         if (!alive) return;
-        setState({ data, loading: false });
-        const pending = waiters.current.splice(0);
-        pending.forEach((r) => r(true));
+        setState({ scope, data, loading: false });
+        finish(true);
       })
       .catch((e) => {
         if (!alive) return;
-        setState((s) => ({ data: s.data, error: errorText(e), loading: false }));
-        const pending = waiters.current.splice(0);
-        pending.forEach((r) => r(false));
+        setState((s) => ({
+          scope,
+          data: s.scope === scope && !(e instanceof AccessDenied) ? s.data : undefined,
+          error: errorText(e),
+          loading: false,
+        }));
+        finish(false);
       });
     return () => {
       alive = false;
     };
-  }, [key, body, nonce]);
-
-  return { ...state, reload };
+  }, [key, body, nonce, scope]);
+  if (state.scope !== scope || key === null) return { loading: key !== null, reload };
+  return { data: state.data, error: state.error, loading: state.loading, reload };
 }
 
 export const useStatus = () => useCall<Status>('getStatus');

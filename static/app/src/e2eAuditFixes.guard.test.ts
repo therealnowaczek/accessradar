@@ -23,7 +23,10 @@ describe('E2E audit fixes (2026-12-27)', () => {
   it('date placeholders follow the locale order and never show the Atlaskit sample date', () => {
     expect(datePlaceholder('en-US')).toBe('MM/DD/YYYY');
     expect(datePlaceholder('en-GB')).toBe('DD/MM/YYYY');
-    expect(datePlaceholder('pl-PL')).toBe('DD.MM.YYYY');
+    expect(datePlaceholder('pl-PL')).toBe('DD.MM.RRRR');
+    expect(datePlaceholder('de-DE')).toBe('TT.MM.JJJJ');
+    expect(datePlaceholder('fr-FR')).toBe('JJ/MM/AAAA');
+    expect(datePlaceholder('pt-BR')).toBe('DD/MM/AAAA');
     expect(datePlaceholder('ja-JP')).toBe('YYYY/MM/DD');
     for (const locale of ['en-US', 'de-DE', 'fr-FR', 'ko-KR', 'zh-TW', 'pt-BR']) {
       expect(datePlaceholder(locale)).not.toMatch(/1993/);

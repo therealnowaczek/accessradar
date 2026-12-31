@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { call, type Coverage, type Overview, type Snapshot, type SettingsView } from '../api';
 import { logExportCall } from './audit';
 import { downloadCsv, downloadJson, downloadMarkdown, downloadPdf } from './download';
@@ -24,11 +25,21 @@ async function fetchMatrix(
   );
   if (!list.snapshot || !list.data) return { snapshot: null, data: null };
   const at = list.snapshot.seq;
+  if (seq !== null && seq !== at) throw new Error(t('shared.incompleteReport'));
   const rows: Array<Record<string, string>> = [];
   const keys = list.data.map((p) => p.key);
   for (let i = 0; i < keys.length; i += 3) {
     const parts = await Promise.all(keys.slice(i, i + 3).map((k) => ask(k, at)));
-    for (const part of parts) rows.push(...(part.data ?? []));
+    for (const [j, part] of parts.entries()) {
+      // A missing space is different from a valid space with no access rows.
+      if (
+        part.snapshot?.seq !== at ||
+        !Array.isArray(part.data) ||
+        part.data.some((row) => row.project_key !== keys[i + j])
+      )
+        throw new Error(t('shared.incompleteReport'));
+      rows.push(...part.data);
+    }
   }
   return { snapshot: list.snapshot, data: rows };
 }
@@ -56,7 +67,13 @@ export async function exportMatrix(
     });
   const m = await fetchMatrix(seq, projectKey, ask);
   if (!m.snapshot || !m.data) throw new Error('No snapshot to export');
-  const rows = projectKey ? m.data.filter((r) => r.project_key === projectKey) : m.data;
+  if (
+    (seq !== null && seq !== m.snapshot.seq) ||
+    !Array.isArray(m.data) ||
+    (projectKey && m.data.some((r) => r.project_key !== projectKey))
+  )
+    throw new Error(t('shared.incompleteReport'));
+  const rows = m.data;
   const suffix = projectKey ? `_${projectKey}` : '';
   const [detail, overview] = await Promise.all([
     call<Snapshot & { coverage: Coverage[]; limitations?: import('../api').Limitations }>(
@@ -65,8 +82,15 @@ export async function exportMatrix(
     ),
     // No catch: the risk columns are part of the audit record. If they cannot be loaded the export
     // fails with the error (the caller shows it), instead of a file that silently lacks them.
-    format === 'pdf' ? null : call<Overview>('getOverview', {}),
+    format === 'pdf' ? null : call<Overview>('getOverview', { seq: m.snapshot.seq }),
   ]);
+  if (
+    detail?.seq !== m.snapshot.seq ||
+    !Array.isArray(detail.coverage) ||
+    (format !== 'pdf' &&
+      (overview?.snapshot?.seq !== m.snapshot.seq || !Array.isArray(overview?.risks)))
+  )
+    throw new Error(t('shared.incompleteReport'));
   if (format === 'csv') {
     downloadCsv(
       matrixFileName(m.snapshot, 'csv').replace('.csv', `${suffix}.csv`),

@@ -34,7 +34,7 @@ export async function listExceptions(opts: {
     ...params,
   );
   const rows = await q(
-    `SELECT * FROM access_exception ${where} ORDER BY expires_at ASC ${limitClause(pageSize)} OFFSET ${offset}`,
+    `SELECT * FROM access_exception ${where} ORDER BY expires_at ASC, id ASC ${limitClause(pageSize)} OFFSET ${offset}`,
     ...params,
   );
   return { items: rows.map(toRow), total: Number(totalRows[0]?.n ?? 0) };

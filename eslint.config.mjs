@@ -18,13 +18,15 @@ export default tseslint.config(
     plugins: { 'react-hooks': reactHooks },
     languageOptions: { globals: { ...globals.browser } },
     rules: {
-      // Radrly layout standard R-0.3 / R-2.2: no @atlaskit/css (cssMap breaks in Vite without the
-      // Compiled plugin) and no deprecated @atlaskit/side-navigation.
       'no-restricted-imports': [
         'error',
         {
           paths: [
-            { name: '@atlaskit/css', message: 'Use xcss from @atlaskit/primitives.' },
+            {
+              name: '@atlaskit/primitives',
+              importNames: ['xcss'],
+              message: 'Use cssMap from @atlaskit/css with Compiled primitives.',
+            },
             {
               name: '@atlaskit/side-navigation',
               message: 'Use @atlaskit/navigation-system + @atlaskit/side-nav-items.',

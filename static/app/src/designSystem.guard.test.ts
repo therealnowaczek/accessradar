@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
  *  1. raw <button|input|select|textarea|table|dialog> in TSX;
  *  2. hex / rgb() / rgba() / hsl() colour literals (TS, TSX, CSS);
  *  3. raw var(--ds-*) in TS/TSX (use token());
- *  4. @atlaskit/css (code or package.json);
+ *  4. legacy xcss();
  *  5. hand-rolled visually-hidden / sr-only classes (use @atlaskit/visually-hidden);
  *  6. stale allowlist entries (the lists may only shrink);
  *  7. @atlaskit/side-navigation (deprecated; use @atlaskit/navigation-system + side-nav-items);
@@ -27,7 +27,7 @@ import { describe, expect, it } from 'vitest';
  *     Drawer.tsx renders the children before the Cancel button;
  * 14. JS breakpoints (useMaxWidth / matchMedia) use the shared widths too (R-1.16);
  * 15. tables only through Table.tsx (DynamicTable in the horizontal-scroll wrapper; R-8.3, R-1.18);
- * 16. every EmptyState has a header and a description (R-8.5);
+ * 16. every EmptyState has a header, a description and an explicit heading level (R-8.5);
  * 17. no positive tabIndex (R-11.2); every <form> has noValidate (R-9.1);
  * 18. @atlaskit/badge only for counters (allowlist, none today) and Heading size="large" only
  *     for the page title in ui.tsx (R-8.10, R-3.3);
@@ -49,7 +49,7 @@ const ELEMENT_ALLOWLIST: Record<string, Record<string, Allow>> = {};
 const COLOR_ALLOWLIST: Record<string, Allow> = {
   'brand.tsx': { count: 3, why: 'AccessRadar logo SVG: fixed brand gradient and white glyph.' },
   'export/pdf.ts': {
-    count: 3,
+    count: 2,
     why: 'PDF export (pdf-lib rgb()): print colours of the downloaded file, not the Jira UI.',
   },
 };
@@ -76,7 +76,7 @@ const sources = files(ROOT).map((path) => ({
 const COLOUR_LITERAL = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\s*\(/g;
 const RAW_CONTROL = /<(button|input|select|textarea|table|dialog)[\s>/]/g;
 const RAW_TOKEN_VAR = /var\(--ds-/g;
-const COMPILED_CSS_IMPORT = /from ['"]@atlaskit\/css['"]|import ['"]@atlaskit\/css['"]/;
+const LEGACY_XCSS = /\bxcss\s*\(/;
 const HIDDEN_CLASS =
   /className=["'{`][^"'}`]*\b(?:sr-only|visually-hidden)\b|\.(?:sr-only|visually-hidden)\b/;
 const SIDE_NAVIGATION_IMPORT = /['"]@atlaskit\/side-navigation(?:\/[^'"]*)?['"]/;
@@ -240,14 +240,19 @@ export function findDirectTables(list: Source[]): string[] {
 
 const EMPTY_STATE = /<EmptyState\b([\s\S]*?)\/>/g;
 
-/** Rule 16: every EmptyState has a header and a description (R-8.5). */
+/** Rule 16: every EmptyState has a header, a description and an explicit heading level (R-8.5). */
 export function findIncompleteEmptyStates(list: Source[]): string[] {
   return list
     .filter((s) => s.path.endsWith('.tsx'))
     .flatMap((s) =>
       [...s.text.matchAll(EMPTY_STATE)]
-        .filter((m) => !/\bheader=/.test(m[1]) || !/\bdescription=/.test(m[1]))
-        .map(() => `${s.path}: EmptyState without header or description`),
+        .filter(
+          (m) =>
+            !/\bheader=/.test(m[1]) ||
+            !/\bdescription=/.test(m[1]) ||
+            !/\bheadingLevel=/.test(m[1]),
+        )
+        .map(() => `${s.path}: EmptyState without header, description or heading level`),
     );
 }
 
@@ -580,6 +585,11 @@ const serverSources: Source[] = walk(join(REPO, 'src'), /\.tsx?$/).map((path) =>
 }));
 
 describe('design system guard (Radrly layout standard)', () => {
+  it('names the shared settings edit action with its visible label and section', () => {
+    const source = readFileSync(join(ROOT, 'views/SettingsView.tsx'), 'utf8');
+    expect(source).toContain("aria-label={t('settings.edit') + ' · ' + title}");
+  });
+
   it('scans the UI sources', () => {
     expect(sources.length).toBeGreaterThan(10);
   });
@@ -612,9 +622,9 @@ describe('design system guard (Radrly layout standard)', () => {
     expect(over).toEqual([]);
   });
 
-  it('4. never uses @atlaskit/css (cssMap needs the Compiled plugin; use xcss)', () => {
-    expect(hits(() => true, COMPILED_CSS_IMPORT)).toEqual([]);
-    expect(PACKAGE_JSON).not.toMatch(/"@atlaskit\/css"\s*:/);
+  it('4. never uses legacy xcss()', () => {
+    expect(hits(() => true, LEGACY_XCSS)).toEqual([]);
+    expect(PACKAGE_JSON).toMatch(/"@atlaskit\/css"\s*:/);
   });
 
   it('5. has no hand-rolled screen-reader classes (use @atlaskit/visually-hidden)', () => {
@@ -679,7 +689,7 @@ describe('design system guard (Radrly layout standard)', () => {
     expect(findDirectTables(sources)).toEqual([]);
   });
 
-  it('16. gives every EmptyState a header and a description', () => {
+  it('16. gives every EmptyState a header, a description and an explicit heading level', () => {
     expect(findIncompleteEmptyStates(sources)).toEqual([]);
   });
 
@@ -765,6 +775,11 @@ describe('design system guard (Radrly layout standard)', () => {
     expect(findIncompleteEmptyStates(src('a.tsx', '<EmptyState header="x" />'))).toHaveLength(1);
     expect(
       findIncompleteEmptyStates(src('a.tsx', '<EmptyState header="x" description="y." />')),
+    ).toHaveLength(1);
+    expect(
+      findIncompleteEmptyStates(
+        src('a.tsx', '<EmptyState headingLevel={2} header="x" description="y." />'),
+      ),
     ).toHaveLength(0);
     expect(findFocusAndFormIssues(src('a.tsx', '<Box tabIndex={2}>'))).toHaveLength(1);
     expect(findFocusAndFormIssues(src('a.tsx', '<div tabIndex={-1}>'))).toHaveLength(0);
@@ -809,8 +824,8 @@ describe('design system guard (Radrly layout standard)', () => {
     expect(one(COLOUR_LITERAL, 'background: rgba(9, 30, 66, 0.35)')).toBe(true);
     expect(one(COLOUR_LITERAL, "color={token('color.text')}")).toBe(false);
     expect(one(RAW_CONTROL, '<button onClick')).toBe(true);
-    expect(COMPILED_CSS_IMPORT.test("import { cssMap } from '@atlaskit/css';")).toBe(true);
-    expect(COMPILED_CSS_IMPORT.test("import '@atlaskit/css-reset';")).toBe(false);
+    expect(LEGACY_XCSS.test('const legacy = xcss({});')).toBe(true);
+    expect(LEGACY_XCSS.test("import '@atlaskit/css-reset';")).toBe(false);
     expect(SIDE_NAVIGATION_IMPORT.test("from '@atlaskit/side-navigation';")).toBe(true);
     expect(SIDE_NAVIGATION_IMPORT.test("from '@atlaskit/side-nav-items/menu-list';")).toBe(false);
     expect(LANGUAGE_PICKER.some((p) => p.test('<LanguagePicker />'))).toBe(true);

@@ -1,0 +1,94 @@
+.finding-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.finding-split:has(> .finding-panel) {
+  grid-template-columns: minmax(0, 1fr) min(39%, 30rem);
+  gap: var(--ds-space-300);
+}
+.finding-panel {
+  position: sticky;
+  top: 0;
+  max-height: max(16rem, 100dvh - 12rem);
+  overflow: auto;
+  padding-inline: var(--ds-space-250);
+}
+.finding-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+}
+.finding-panel .detail-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+.finding-panel .finding-actions {
+  align-items: start;
+  flex-direction: column;
+}
+@media (width < 900px) {
+  .finding-split:has(> .finding-panel) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .finding-split:has(> .finding-panel) > :first-child {
+    display: none;
+  }
+  .finding-panel {
+    position: static;
+    max-height: none;
+    padding-inline: 0;
+    border: 0;
+  }
+}
+.finding-panel-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ds-surface);
+  border-bottom: var(--ds-border-width) solid var(--ds-border);
+  padding-block: var(--ds-space-100);
+}
+.panel-controls {
+  display: flex;
+}
+.panel-controls [aria-disabled='true'] {
+  color: var(--ds-text-disabled);
+  cursor: default;
+}
+.panel-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.finding-panel.section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+}
+
+@media (min-width: 900px) {
+  .page-scroll:has(> .finding-split > .finding-panel) {
+    padding-block-end: 0;
+  }
+  .page-scroll > .finding-split:has(> .finding-panel) {
+    min-height: 100%;
+  }
+  .finding-split:has(> .finding-panel) > :first-child {
+    padding-block-end: var(--ds-space-300);
+  }
+  .finding-split > .finding-panel,
+  .finding-split:has(> .finding-panel)::after {
+    grid-area: 1 / 2;
+  }
+  .finding-split:has(> .finding-panel)::after {
+    content: '';
+    align-self: stretch;
+    justify-self: start;
+    pointer-events: none;
+    border-inline-start: var(--ds-border-width) solid var(--ds-border);
+  }
+}

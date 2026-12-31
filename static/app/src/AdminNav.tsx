@@ -1,7 +1,9 @@
 import { t } from './i18n';
-import { useState } from 'react';
-import { IconButton } from '@atlaskit/button/new';
-import Drawer, { DrawerCloseButton, DrawerContent, DrawerSidebar } from '@atlaskit/drawer';
+import { useId, useEffect, useRef, useState } from 'react';
+import IconButton from '@atlaskit/button/icon/button';
+import { NavigationPanel } from './NavigationPanel';
+import CollapseIcon from '@atlaskit/icon/core/sidebar-collapse';
+import ExpandIcon from '@atlaskit/icon/core/sidebar-expand';
 import MenuIcon from '@atlaskit/icon/core/menu';
 import { SideNavBody, SideNavHeader } from '@atlaskit/navigation-system/layout/side-nav';
 import { Box, Stack } from '@atlaskit/primitives';
@@ -11,7 +13,7 @@ import { MenuSection, MenuSectionHeading } from '@atlaskit/side-nav-items/menu-s
 import { BrandHeader } from './brand';
 import { NAV, navGroupLabel, navItem, type ViewId } from './routes';
 
-/** Accessible name of the admin navigation (side panel, overlay and its menu button). */
+/** Accessible name of the admin navigation (side panel and overlay). */
 export const NAV_LABEL = 'AccessRadar';
 
 type NavProps = {
@@ -24,8 +26,8 @@ type NavProps = {
 /**
  * Admin side navigation from @atlaskit/navigation-system (SideNavHeader, SideNavBody) and
  * @atlaskit/side-nav-items inside our own <nav>, not the SideNav slot: without the page Root the
- * slot renders display:none in a Forge iframe. The loading skeleton renders this same component,
- * so the sidebar never shifts on load. Below 64rem it leaves the layout (AdminNavOverlay).
+ * slot renders display:none in a Forge iframe. The loading skeleton reserves the sidebar width
+ * without mounting controls before navigation is ready. Below 64rem it leaves the layout (AdminNavOverlay).
  */
 export function AdminNavFull({ view, onChange, label = (_id, text) => text }: NavProps) {
   return (
@@ -62,47 +64,104 @@ export function AdminNavFull({ view, onChange, label = (_id, text) => text }: Na
 
 /**
  * Below 64rem (navigation-system's own breakpoint): a top bar with a menu button and the brand that
- * opens the same navigation as an overlay (@atlaskit/drawer, narrow). Choosing a page closes it;
+ * opens the same navigation as an overlay (ADS navigation panel, narrow). Choosing a page closes it;
  * ADS handles Escape, the blanket, focus lock and focus return.
  */
 export function AdminNavOverlay({ view, onChange, label }: NavProps) {
   const [open, setOpen] = useState(false);
+  const selected = useRef(false);
+  // ADS restores the trigger after the closing animation releases the focus lock.
+  const onTriggerFocus = () => {
+    if (!selected.current) return;
+    selected.current = false;
+    const trigger = document.activeElement;
+    window.requestAnimationFrame(() => {
+      if (
+        !document.hasFocus() ||
+        document.activeElement !== trigger ||
+        trigger?.closest('[inert], [aria-hidden="true"]')
+      )
+        return;
+      const heading = document.querySelector<HTMLElement>('main h1, h1');
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus();
+      }
+    });
+  };
   return (
     <div className="admin-nav-compact">
       <IconButton
         icon={MenuIcon}
-        label={NAV_LABEL}
+        label={t('adminNav.open')}
         appearance="subtle"
+        onFocus={onTriggerFocus}
         aria-expanded={open}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          selected.current = false;
+          setOpen(true);
+        }}
       />
       <BrandHeader subtitle={t('adminNav.adminSettings')} />
-      <Drawer isOpen={open} onClose={() => setOpen(false)} width="narrow" label={NAV_LABEL}>
-        <DrawerSidebar>
-          <DrawerCloseButton label={t('adminNav.close')} />
-        </DrawerSidebar>
-        <DrawerContent>
-          <div className="admin-nav-overlay">
-            <AdminNavFull
-              view={view}
-              label={label}
-              onChange={(next) => {
-                onChange(next);
-                setOpen(false);
-              }}
-            />
-          </div>
-        </DrawerContent>
-      </Drawer>
+      <NavigationPanel
+        open={open}
+        close={() => setOpen(false)}
+        title={NAV_LABEL}
+        closeLabel={t('adminNav.close')}
+      >
+        <div className="admin-nav-overlay">
+          <AdminNavFull
+            view={view}
+            label={label}
+            onChange={(next) => {
+              selected.current = true;
+              onChange(next);
+              setOpen(false);
+            }}
+          />
+        </div>
+      </NavigationPanel>
     </div>
   );
 }
 
 /** Sidebar content: the full side panel (≥1024px) and the overlay top bar (≤1023px). */
 export function AdminNav(props: NavProps) {
+  const [collapsed, setCollapsed] = useState(false);
+  const navId = useId();
+  const previous = useRef(props.view);
+  useEffect(() => {
+    const changed = previous.current !== props.view;
+    previous.current = props.view;
+    if (!changed || window.matchMedia?.('(max-width: 1023px)').matches) return;
+    const origin = document.activeElement;
+    if (!origin?.closest('nav')) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (!document.hasFocus() || document.activeElement !== origin) return;
+      if (origin.closest('[inert], [aria-hidden="true"]')) return;
+      const heading = document.querySelector<HTMLElement>('main h1, h1');
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus();
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [props.view]);
   return (
     <>
-      <AdminNavFull {...props} />
+      <div className="desktop-toggle">
+        <IconButton
+          icon={collapsed ? ExpandIcon : CollapseIcon}
+          label={t(collapsed ? 'nav.expand' : 'nav.collapse')}
+          appearance="subtle"
+          aria-expanded={!collapsed}
+          aria-controls={navId}
+          onClick={() => setCollapsed((value) => !value)}
+        />
+      </div>
+      <div id={navId} className="desktop-navigation" hidden={collapsed}>
+        <AdminNavFull {...props} />
+      </div>
       <AdminNavOverlay {...props} />
     </>
   );

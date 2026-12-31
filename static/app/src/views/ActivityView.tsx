@@ -41,6 +41,7 @@ export function ActivityView() {
           </SkeletonRoot>
         ) : !r.data.events.length ? (
           <EmptyState
+            headingLevel={2}
             header={t('activity.noActivityYet')}
             description={t('activity.snapshotsReviewsSignOffsExportsAnd')}
           />

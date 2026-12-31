@@ -1,14 +1,21 @@
+import { ProgressButton } from '../ProgressButton';
+import { OptionPicker } from '../OptionPicker';
+import { useDecisionQueue, expiryError } from '../DecisionQueue';
+import { asLocalDate, formatLocalMonth } from '../format';
+import { EditForm } from '../EditForm';
+import { expiryEndOfDay } from '../../../../src/engine/exceptions';
+import { CharacterCounter, ErrorMessage, RequiredAsterisk } from '@atlaskit/form';
+import { counterText } from '../counterText';
+import { MultiChoice } from '../MultiChoice';
 import EmptyState from '@atlaskit/empty-state';
-import { useEffect, useMemo, useState } from 'react';
-import { Inline, Stack, Text } from '@atlaskit/primitives';
-import Button from '@atlaskit/button/new';
+import { useEffect, useMemo, useState, useRef, useId } from 'react';
+import { Box, Inline, Stack, Text } from '@atlaskit/primitives';
+import Button from '@atlaskit/button/default/button';
 import Checkbox from '@atlaskit/checkbox';
-import { DropdownItem } from '@atlaskit/dropdown-menu';
 import DynamicTable from '../Table';
 import ProgressBar from '@atlaskit/progress-bar';
 import { RadioGroup } from '@atlaskit/radio';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
-import Select from '@atlaskit/select';
 import Textarea from '@atlaskit/textarea';
 import Textfield from '@atlaskit/textfield';
 import {
@@ -25,7 +32,7 @@ import {
   CoverageLimitations,
   ExportMenu,
   Hash,
-  RowMenu,
+  RowActions,
   SearchField,
   Section,
   SnapshotPicker,
@@ -34,8 +41,13 @@ import {
 } from '../components';
 import { useCall } from '../data';
 import { useConfirm } from '../Confirm';
-import { DrawerBody, DrawerFooter, LevelDrawer, type DrawerLevel } from '../Drawer';
-import { CharacterCounter } from '@atlaskit/form';
+import {
+  usePanelDraft,
+  DrawerBody,
+  DrawerFooter,
+  LevelSidePanel,
+  type DrawerLevel,
+} from '../Drawer';
 import {
   NAME_MAX_LENGTH,
   NOTE_MAX_LENGTH,
@@ -69,6 +81,7 @@ import {
   FilterBar,
   FilterSelect,
   FormField,
+  RequiredLegend,
   LinkButton,
   Metric,
   PageFrame,
@@ -202,7 +215,6 @@ function ReviewList({ autoCreate }: { autoCreate: boolean }) {
   return (
     <PageFrame notice={staleNotice(list)} header={header}>
       <Stack space="space.300">
-        {chainLocked && list.data ? <PlanNote benefit={t('planGate.signing')} /> : null}
         {list.error && !list.data ? (
           <ErrorState
             title={t('reviews.reviewsUnavailable')}
@@ -224,9 +236,10 @@ function ReviewList({ autoCreate }: { autoCreate: boolean }) {
             />
           </SkeletonRoot>
         ) : !hasSnapshot && !reviews.length ? (
-          <NoSnapshot what={t('reviews.andReviewAccess')} />
+          <NoSnapshot description={t('reviews.firstSnapshot')} />
         ) : !reviews.length ? (
           <EmptyState
+            headingLevel={2}
             header={t('overview.noReviewsYet')}
             description={t('reviews.startAReviewToListWho')}
             primaryAction={
@@ -328,7 +341,7 @@ function ReviewList({ autoCreate }: { autoCreate: boolean }) {
           />
         )}
       </Stack>
-      <LevelDrawer
+      <LevelSidePanel
         levels={drawer}
         onBack={() => setDrawer((l) => l.slice(0, -1))}
         onClose={() => setDrawer([])}
@@ -348,193 +361,265 @@ function CreateReview({
 }) {
   const toast = useToast();
   const snaps = useSnapshots();
-  const [name, setName] = useState(
-    t('reviewsView.defaultName', { month: new Date().toISOString().slice(0, 7) }),
+  const [defaultName] = useState(() =>
+    t('reviewsView.defaultName', { month: formatLocalMonth(Date.now()) }),
   );
+  const [name, setName] = useState(defaultName);
   const [scope, setScope] = useState<'site' | 'projects' | 'groups'>('site');
   const [ids, setIds] = useState<Opt[]>([]);
   const [base, setBase] = useState<number | null>(null);
   const [compare, setCompare] = useState<number | null>(null);
   const [due, setDue] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const projects = useCall<WithSnapshot<ProjectRow[]>>(
-    scope === 'projects' ? 'exploreProjects' : null,
-    { seq: base },
+  const [attempted, setAttempted] = useState(false);
+  const [visitedName, setVisitedName] = useState(false);
+  const [invalidDate, setInvalidDate] = useState(false);
+  const committed = (snaps.data?.snapshots ?? []).filter(
+    (s) => s.status === 'complete' || s.status === 'partial',
   );
-  const groups = useCall<WithSnapshot<GroupRow[]>>(scope === 'groups' ? 'exploreGroups' : null, {
-    seq: base,
-  });
+  const baseSeq = base ?? committed[0]?.seq ?? 0;
+  const older = committed.filter((s) => s.seq < baseSeq);
+  const projects = useCall<WithSnapshot<ProjectRow[]>>(
+    scope === 'projects' && baseSeq ? 'exploreProjects' : null,
+    { seq: baseSeq },
+  );
+  const groups = useCall<WithSnapshot<GroupRow[]>>(
+    scope === 'groups' && baseSeq ? 'exploreGroups' : null,
+    {
+      seq: baseSeq,
+    },
+  );
   const options: Opt[] =
     scope === 'projects'
       ? (projects.data?.data ?? []).map((p) => ({ value: p.id, label: `${p.key} · ${p.name}` }))
       : scope === 'groups'
         ? (groups.data?.data ?? []).map((g) => ({ value: g.id, label: g.name }))
         : [];
-  const committed = (snaps.data?.snapshots ?? []).filter(
-    (s) => s.status === 'complete' || s.status === 'partial',
-  );
-  const baseSeq = base ?? committed[0]?.seq ?? 0;
-  const older = committed.filter((s) => s.seq < baseSeq);
-  // R-9.3: Start review stays disabled until the form is valid (name, and a scope selection).
+  const choices = scope === 'projects' ? projects : scope === 'groups' ? groups : null;
+  const loading = snaps.loading || Boolean(choices?.loading);
+  const blocked = loading || !baseSeq || Boolean(snaps.error || choices?.error);
   const canStart = canStartReview({ name, scope, selected: ids.length });
+  const nameError = !name.trim()
+    ? t('reviews.giveTheReviewAName')
+    : name.length > NAME_MAX_LENGTH
+      ? t('form.maxLength', { max: NAME_MAX_LENGTH })
+      : '';
+  const showName = Boolean(nameError && (visitedName || attempted));
+  const scopeError =
+    ids.length > 500
+      ? t('reviews.maxScope')
+      : attempted && !blocked && scope !== 'site' && !ids.length
+        ? t(
+            scope === 'projects'
+              ? 'reviewsView.pickAtLeastOneSpace'
+              : 'reviewsView.pickAtLeastOneGroup',
+          )
+        : '';
+  const dueAt = useMemo(() => (due ? expiryEndOfDay(due, timeZone()) : null), [due]);
+  const [openedAt] = useState(() => Date.now());
+  const past = dueAt !== null && dueAt < openedAt - 86400_000;
+  const dirty =
+    name !== defaultName ||
+    scope !== 'site' ||
+    base !== null ||
+    compare !== null ||
+    !!due ||
+    invalidDate;
   const submit = async () => {
-    setError('');
-    if (!name.trim()) return setError(t('reviews.giveTheReviewAName'));
-    if (scope !== 'site' && !ids.length)
-      return setError(
-        t(
-          scope === 'projects'
-            ? 'reviewsView.pickAtLeastOneSpace'
-            : 'reviewsView.pickAtLeastOneGroup',
-        ),
-      );
-    setBusy(true);
-    try {
-      const r = await call<{ id: string; items: number }>('createReview', {
-        name: name.trim(),
-        scope: { type: scope, ids: ids.map((o) => o.value) },
-        baseSeq: base,
-        compareSeq: compare,
-        dueAt: due ? new Date(`${due}T23:59:59`).getTime() : null,
-      });
-      toast.success(t('reviews.reviewStarted'), t('reviewsView.itemsToReview', { count: r.items }));
-      onCreated(r.id);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
+    const r = await call<{ id: string; items: number }>('createReview', {
+      name: name.trim(),
+      scope: { type: scope, ids: ids.map((o) => o.value) },
+      baseSeq,
+      compareSeq: compare,
+      dueAt,
+    });
+    toast.success(t('reviews.reviewStarted'), t('reviewsView.itemsToReview', { count: r.items }));
+    onCreated(r.id);
   };
   return (
-    <>
-      <DrawerBody>
-        <Stack space="space.150">
-          <FormField label={t('campaigns.name')}>
-            {(id) => (
-              <>
-                <Textfield
-                  id={id}
-                  value={name}
-                  onChange={(e) => setName((e.target as HTMLInputElement).value)}
-                  aria-describedby={`${id}-character-counter`}
-                />
-                <CharacterCounter
-                  inputId={id}
-                  maxCharacters={NAME_MAX_LENGTH}
-                  currentValue={name}
-                />
-              </>
-            )}
-          </FormField>
-          <RadioField label={t('campaigns.scope')}>
-            <RadioGroup
-              value={scope}
-              onChange={(e) => {
-                setScope(e.target.value as typeof scope);
-                setIds([]);
-              }}
-              options={[
-                {
-                  name: 'scope',
-                  value: 'site',
-                  label: t('reviews.wholeSiteAllSpacesJiraAdmins'),
-                },
-                { name: 'scope', value: 'projects', label: t('campaigns.selectedSpaces') },
-                {
-                  name: 'scope',
-                  value: 'groups',
-                  label: t('reviews.selectedGroupsMembershipReview'),
-                },
-              ]}
+    <EditForm
+      create
+      dirty={dirty}
+      onSave={submit}
+      onCancel={onCancel}
+      invalid={!canStart || past || invalidDate}
+      pending={blocked}
+      onInvalid={() => setAttempted(true)}
+      label={t('reviews.startReview')}
+    >
+      {snaps.error ? (
+        <ErrorState
+          title={t('snapshots.snapshotsUnavailable')}
+          message={snaps.error}
+          retry={snaps.reload}
+        />
+      ) : !loading && !baseSeq ? (
+        <SectionMessage appearance="warning" iconLabel={t('message.warning')}>
+          <Text as="p">{t('server.takeASnapshotBeforeStartingA')}</Text>
+        </SectionMessage>
+      ) : null}
+      <RequiredLegend />
+      <FormField
+        label={
+          <>
+            {t('campaigns.name')}
+            <RequiredAsterisk />
+          </>
+        }
+      >
+        {(id) => (
+          <>
+            <Textfield
+              isCompact
+              id={id}
+              value={name}
+              onChange={(e) => setName((e.target as HTMLInputElement).value)}
+              aria-invalid={showName}
+              isInvalid={showName}
+              aria-required
+              onBlur={() => setVisitedName(true)}
+              aria-describedby={showName ? id + '-error' : id + '-character-counter'}
             />
-          </RadioField>
-          {scope !== 'site' ? (
-            <FormField
-              label={scope === 'projects' ? t('campaigns.spaces') : t('changes.groups')}
-              helper={t('reviews.typeToSearchYouCanSelect')}
-            >
-              {(id) => (
-                <Select<Opt, true>
-                  menuPosition="fixed"
-                  inputId={id}
-                  isMulti
-                  options={options}
-                  value={ids}
-                  onChange={(v) => setIds([...v])}
-                  isLoading={projects.loading || groups.loading}
-                />
-              )}
-            </FormField>
-          ) : null}
-          <FormField label={t('reviews.baseSnapshot')}>
-            {(id) => (
-              <SnapshotPicker
-                inputId={id}
-                snapshots={snaps.data?.snapshots ?? []}
-                value={base}
-                onChange={(v) => {
-                  setBase(v);
-                  setCompare(null);
-                }}
-                size="fill"
-              />
-            )}
-          </FormField>
+            <Box id={id + '-error'} aria-live="polite">
+              {showName ? (
+                <ErrorMessage iconLabel={t('message.error')}>{nameError}</ErrorMessage>
+              ) : null}
+            </Box>
+            <CharacterCounter
+              inputId={id}
+              maxCharacters={NAME_MAX_LENGTH}
+              currentValue={name}
+              {...counterText(name, NAME_MAX_LENGTH)}
+            />
+          </>
+        )}
+      </FormField>
+      <RadioField label={t('campaigns.scope')}>
+        <RadioGroup
+          value={scope}
+          onChange={(e) => {
+            setScope(e.target.value as typeof scope);
+            setIds([]);
+          }}
+          options={[
+            {
+              name: 'scope',
+              value: 'site',
+              label: t('reviews.wholeSiteAllSpacesJiraAdmins'),
+            },
+            { name: 'scope', value: 'projects', label: t('campaigns.selectedSpaces') },
+            {
+              name: 'scope',
+              value: 'groups',
+              label: t('reviews.selectedGroupsMembershipReview'),
+            },
+          ]}
+        />
+      </RadioField>
+      {choices?.error ? (
+        <ErrorState
+          title={t('reviews.scopeFailed')}
+          message={choices.error}
+          retry={choices.reload}
+        />
+      ) : null}
+      {scope !== 'site' ? (
+        !choices?.error ? (
           <FormField
-            label={t('reviews.compareWithOptional')}
-            helper={t('reviews.marksItemsAsNewSinceThe')}
+            label={
+              <>
+                {scope === 'projects' ? t('campaigns.spaces') : t('changes.groups')}
+                <RequiredAsterisk />
+              </>
+            }
+            helper={scopeError ? undefined : t('reviews.typeToSearchYouCanSelect')}
           >
-            {(id) => (
-              <Select<{ label: string; value: number }>
-                menuPosition="fixed"
-                inputId={id}
-                options={[
-                  { label: t('reviews.noComparison'), value: 0 },
-                  ...older.map((s) => ({
-                    label: t('reviewsView.snapshotOption', {
-                      seq: s.seq,
-                      date: formatLocal(s.startedAt),
-                    }),
-                    value: s.seq,
-                  })),
-                ]}
-                value={
-                  compare
-                    ? { label: `#${compare}`, value: compare }
-                    : { label: t('reviews.noComparison'), value: 0 }
-                }
-                onChange={(o) => setCompare(o && o.value ? o.value : null)}
-                isSearchable={false}
-              />
-            )}
-          </FormField>
-          <FormField label={t('reviews.dueDateOptional')} helper={dateHelper()}>
             {(id, helperId) => (
-              <DateField id={id} describedBy={helperId} value={due} onChange={(v) => setDue(v)} />
+              <Box data-field-invalid={Boolean(scopeError)}>
+                <MultiChoice
+                  inputId={id}
+                  key={scope}
+                  label={scope === 'projects' ? t('campaigns.spaces') : t('changes.groups')}
+                  selected={ids}
+                  options={options}
+                  invalid={Boolean(scopeError)}
+                  loading={loading}
+                  descriptionId={scopeError ? id + '-error' : helperId}
+                  onChange={setIds}
+                />
+                <Box id={id + '-error'} aria-live="polite">
+                  {scopeError ? (
+                    <ErrorMessage iconLabel={t('message.error')}>{scopeError}</ErrorMessage>
+                  ) : null}
+                </Box>
+              </Box>
             )}
           </FormField>
-          <Text as="p" color="color.text.subtle">
-            {t('reviews.reviewersAreJiraAdministratorsKeyPermissions')}
-          </Text>
-          {error ? (
-            <SectionMessage appearance="error">
-              <Text as="p">{error}</Text>
-            </SectionMessage>
-          ) : null}
-        </Stack>
-      </DrawerBody>
-      <DrawerFooter onCancel={onCancel}>
-        <Button
-          appearance="primary"
-          isDisabled={!canStart || busy}
-          isLoading={busy}
-          onClick={() => void submit()}
-        >
-          {t('reviews.startReview')}
-        </Button>
-      </DrawerFooter>
-    </>
+        ) : null
+      ) : null}
+      <FormField label={t('reviews.baseSnapshot')}>
+        {(id) => (
+          <SnapshotPicker
+            inputId={id}
+            snapshots={snaps.data?.snapshots ?? []}
+            value={base}
+            onChange={(v) => {
+              if ((v ?? committed[0]?.seq) !== baseSeq) {
+                setIds([]);
+                setCompare(null);
+              }
+              setBase(v);
+            }}
+            size="fill"
+          />
+        )}
+      </FormField>
+      <FormField
+        label={t('reviews.compareWithOptional')}
+        helper={t('reviews.marksItemsAsNewSinceThe')}
+      >
+        {(id) => (
+          <OptionPicker<{ label: string; value: number }>
+            aria-label={t('reviews.compareWithOptional')}
+            inputId={id}
+            options={[
+              { label: t('reviews.noComparison'), value: 0 },
+              ...older.map((s) => ({
+                label: t('reviewsView.snapshotOption', {
+                  seq: s.seq,
+                  date: formatLocal(s.startedAt),
+                }),
+                value: s.seq,
+              })),
+            ]}
+            value={
+              compare
+                ? { label: `#${compare}`, value: compare }
+                : { label: t('reviews.noComparison'), value: 0 }
+            }
+            onChange={(o) => setCompare(o && o.value ? o.value : null)}
+          />
+        )}
+      </FormField>
+      <FormField
+        label={t('reviews.dueDateOptional')}
+        helper={past || invalidDate ? undefined : dateHelper()}
+      >
+        {(id, helperId) => (
+          <DateField
+            label={t('reviews.dueDateOptional')}
+            id={id}
+            describedBy={past || invalidDate ? undefined : helperId}
+            value={due}
+            onChange={setDue}
+            error={past ? t('reviews.datePast') : undefined}
+            onInvalidChange={setInvalidDate}
+          />
+        )}
+      </FormField>
+      <Text as="p" color="color.text.subtle">
+        {t('reviews.reviewersAreJiraAdministratorsKeyPermissions')}
+      </Text>
+    </EditForm>
   );
 }
 
@@ -624,7 +709,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [suggest, setSuggest] = useState<Record<number, AiSuggestion>>({});
   const [suggesting, setSuggesting] = useState(false);
-  const exporter = useExporter();
+  const { run: exporter, busy: exporting, source: exportSource } = useExporter();
   const d = r.data;
   const signed = d?.review.status === 'signed';
   const hasSuggestions = Object.keys(suggest).length > 0;
@@ -678,71 +763,65 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
   const flagged = revokeDecisions(d?.items ?? []).length;
   const pending = decidable.length - decided;
 
-  const decide = async (
-    idxs: number[],
-    value: 'keep' | 'revoke' | 'exception' | null,
-    note?: string,
-    expiresAt?: string | null,
-    /** The item drawer shows a failed save inline (R-8.7), so it skips the error toast. */
-    inlineErrors = false,
-  ) => {
-    if (!idxs.length) return;
-    setBusy(true);
-    try {
-      const res = await call<{
-        changed: number;
-        exceptions?: { granted: number; withdrawn: number };
-      }>('decideItems', {
-        id,
-        idxs,
-        decision: value,
-        tz: timeZone(),
-        ...(note !== undefined ? { note } : {}),
-        ...(expiresAt ? { expiresAt } : {}),
-      });
-      if (idxs.length > 1) toast.success(t('reviewsView.decisionsUpdated', { count: res.changed }));
-      if (res.exceptions?.granted)
-        toast.success(t('exceptions.registered', { count: res.exceptions.granted }));
-      if (res.exceptions?.withdrawn)
-        toast.success(t('exceptions.withdrawn', { count: res.exceptions.withdrawn }));
-      r.reload();
-    } catch (e) {
-      if (!inlineErrors) toast.error(t('reviews.decisionNotSaved'), errorText(e));
-      throw e;
-    } finally {
-      setBusy(false);
-    }
+  const filtered = !!(query.trim() || decision || change);
+  const clearFilters = () => {
+    setQuery('');
+    setDecision('');
+    setChange('');
   };
+  const queue = useDecisionQueue({
+    id,
+    items,
+    filters: JSON.stringify([query, decision, change]),
+    disabled: busy || signed || r.loading || !!r.error || suggesting,
+    requireKeepNote: d?.requireKeepNote,
+    reload: r.reload,
+  });
 
-  const openDecide = (idxs: number[], preset: 'revoke' | 'exception' | null, item?: ReviewItem) => {
-    const sample = item ?? items.find((i) => idxs.includes(i.idx));
-    if (!sample) return;
-    const multi = idxs.length > 1;
+  const openNote = (item: ReviewItem, preset?: 'keep' | 'revoke' | 'exception') => {
     setDrawer([
       {
-        key: `note-${idxs.join('-')}`,
-        title:
-          preset === 'exception'
-            ? multi
-              ? t('reviewsView.grantExceptionCount', { count: idxs.length })
-              : t('reviews.grantException')
-            : preset === 'revoke'
-              ? multi
-                ? t('reviewsView.revokeAccessCount', { count: idxs.length })
-                : t('reviews.revokeAccess')
-              : sample.subject.name,
-        description: multi
-          ? t('reviews.oneJustificationAppliesToEverySelected')
-          : sample.project
-            ? `${sample.project.key} · ${sample.project.name}`
-            : (sample.groupName ?? t('reviews.site')),
+        key: 'item-' + item.idx,
+        title: item.subject.name,
+        description: item.project
+          ? item.project.key + ' · ' + item.project.name
+          : (item.groupName ?? t('reviews.site')),
         content: (
           <ItemDrawer
-            item={{ ...sample, decision: preset ?? sample.decision }}
+            item={item}
+            preset={preset}
             readOnly={signed}
+            requireKeepNote={!!d?.requireKeepNote}
             onSave={async (value, note, expiresAt) => {
-              await decide(idxs, value, note, expiresAt, true);
-              setDrawer([]);
+              setBusy(true);
+              try {
+                const result = await call<{
+                  changed: number;
+                  exceptions?: { granted: number; withdrawn: number };
+                }>('decideItems', {
+                  id,
+                  idxs: [item.idx],
+                  decision: value,
+                  note,
+                  tz: timeZone(),
+                  ...(expiresAt ? { expiresAt } : {}),
+                });
+                if (result?.changed !== 1) throw new Error(t('api.unexpectedResponse'));
+                const granted = result.exceptions?.granted;
+                const withdrawn = result.exceptions?.withdrawn;
+                toast.success(
+                  granted
+                    ? t('exceptions.registered', { count: granted })
+                    : withdrawn
+                      ? t('exceptions.withdrawn', { count: withdrawn })
+                      : t('reviewsView.decisionsUpdated', { count: 1 }),
+                );
+                queue.clear();
+                setDrawer([]);
+                await r.reload();
+              } finally {
+                setBusy(false);
+              }
             }}
             onCancel={() => setDrawer([])}
           />
@@ -750,9 +829,6 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
       },
     ]);
   };
-
-  const openNote = (item: ReviewItem, preset?: 'revoke' | 'exception') =>
-    openDecide([item.idx], preset ?? null, item);
 
   const openSign = () =>
     setDrawer([
@@ -839,7 +915,8 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
         <>
           {/* Secondaries → primary last (family header CTA order). Back is breadcrumbs only. */}
           <ExportMenu
-            isDisabled={!d}
+            isLoading={exportSource === 'menu'}
+            isDisabled={exporting || !d || queue.progress || busy || r.loading || !!r.error}
             onCsv={() =>
               void exporter(t('activity.exportReviewCsv'), () => {
                 downloadCsv(reviewFileName(d!, 'csv'), reviewCsv(d!, exportContext(siteUrl)));
@@ -896,35 +973,45 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
             <Button onClick={openVerify}>{t('reviews.verifySignatureChain')}</Button>
           ) : null}
           {!signed ? (
-            <Button appearance="subtle" onClick={openDelete} isDisabled={!d}>
+            <Button
+              appearance="subtle"
+              onClick={openDelete}
+              isDisabled={exporting || !d || queue.progress || busy || r.loading || !!r.error}
+            >
               {t('reviews.delete')}
             </Button>
           ) : null}
           {signed && !evidenceLocked ? (
-            <Button
+            <ProgressButton
               appearance="primary"
+              busy={exportSource === 'evidence'}
+              isDisabled={exporting}
               onClick={() =>
-                void exporter(t('exportLabel.evidencePack'), async () => {
-                  const { first, allItems } = await fetchEvidencePack(id);
-                  downloadPdf(
-                    evidencePackFileName(d!.review.name, id),
-                    await evidencePackPdf(first, allItems, exportContext(siteUrl)),
-                  );
-                  logExport('evidence-pack', id, d!.limitations?.version);
-                })
+                void exporter(
+                  t('exportLabel.evidencePack'),
+                  async () => {
+                    const { first, allItems } = await fetchEvidencePack(id);
+                    downloadPdf(
+                      evidencePackFileName(d!.review.name, id),
+                      await evidencePackPdf(first, allItems, exportContext(siteUrl)),
+                    );
+                    logExport('evidence-pack', id, d!.limitations?.version);
+                  },
+                  'evidence',
+                )
               }
             >
               {t('reviews.downloadEvidencePack')}
-            </Button>
-          ) : (
+            </ProgressButton>
+          ) : !signed ? (
             <Button
               appearance="primary"
-              isDisabled={!d || pending > 0 || chainLocked}
+              isDisabled={!d || pending > 0 || chainLocked || queue.locked}
               onClick={openSign}
             >
               {t('reviews.signOff')}
             </Button>
-          )}
+          ) : null}
         </>
       }
     />
@@ -966,10 +1053,9 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
         </SkeletonRoot>
       </PageFrame>
     );
-  // Bulk Keep never confirms a decision that needs a recheck; those are decided one by one.
-  const filteredOpen = items.filter((i) => i.change !== 'removed' && !i.recheck).map((i) => i.idx);
+
   return (
-    <PageFrame notice={staleNotice(r)} header={header}>
+    <PageFrame notice={queue.progress ? undefined : staleNotice(r)} header={header}>
       <Stack space="space.300">
         {chainLocked ? (
           <PlanNote benefit={t(signed ? 'planGate.verify' : 'planGate.signing')} />
@@ -977,6 +1063,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
         {signed ? (
           <SectionMessage
             appearance="success"
+            iconLabel={t('message.success')}
             title={t('reviewsView.signedBy', {
               name: d.review.signedByName ?? t('people.jiraAdmin'),
             })}
@@ -1021,18 +1108,33 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
         {signed ? <RemediationPanel reviewId={id} items={d.items} /> : null}
         <CoverageLimitations coverage={d.coverage} limitations={d.limitations} />
         {recheck && !signed ? (
-          <SectionMessage
-            appearance="warning"
-            title={t('reviews.recheckTitle', { count: recheck })}
-            headingLevel="h2"
+          <Box
+            ref={(node: HTMLDivElement | null) => {
+              if (node) node.inert = queue.progress;
+            }}
           >
-            <Text as="p">
-              {t('reviews.recheckBody')}{' '}
-              <LinkButton onClick={() => setDecision('recheck')}>
-                {t('reviews.showRecheck')}
-              </LinkButton>
-            </Text>
-          </SectionMessage>
+            <SectionMessage
+              appearance="warning"
+              iconLabel={t('message.warning')}
+              title={t('reviews.recheckTitle', { count: recheck })}
+              headingLevel="h2"
+              actions={
+                decision !== 'recheck' ? (
+                  <SectionMessageAction
+                    onClick={() => {
+                      setQuery('');
+                      setChange('');
+                      setDecision('recheck');
+                    }}
+                  >
+                    {t('reviews.showRecheck')}
+                  </SectionMessageAction>
+                ) : undefined
+              }
+            >
+              <Text as="p">{t('reviews.recheckBody')}</Text>
+            </SectionMessage>
+          </Box>
         ) : null}
         <MetricGrid>
           <Metric
@@ -1066,6 +1168,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
         {hasSuggestions ? (
           <SectionMessage
             appearance="discovery"
+            iconLabel={t('message.discovery')}
             title={t('reviews.aiTitle')}
             headingLevel="h2"
             actions={
@@ -1077,66 +1180,51 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
             <Text as="p">{t('reviews.aiBody')}</Text>
           </SectionMessage>
         ) : null}
-        <FilterBar>
-          <SearchField
-            value={query}
-            onChange={setQuery}
-            label={t('reviews.searchPeopleSpacesPathsNotes')}
-          />
-          {(
-            [
-              [t('reviews.decision'), DECISIONS, decision, setDecision],
-              ...(d.review.compareSeq ? [[t('changes.change'), CHANGES, change, setChange]] : []),
-            ] as Array<[string, Opt[], string, (v: string) => void]>
-          ).map(([label, opts, value, set]) => (
-            <FilterSelect<Opt>
-              key={label}
-              label={label}
-              options={opts}
-              value={opts.find((o) => o.value === value)}
-              onChange={(o) => set(o?.value ?? '')}
-              size="narrow"
+        <Box
+          ref={(node: HTMLDivElement | null) => {
+            if (node) node.inert = queue.progress || busy;
+          }}
+        >
+          <FilterBar>
+            <SearchField
+              value={query}
+              onChange={setQuery}
+              label={t('reviews.searchPeopleSpacesPathsNotes')}
             />
-          ))}
-          {!signed ? (
-            <>
-              {!chainLocked ? (
-                <Button
-                  isLoading={suggesting}
-                  isDisabled={busy || !decidable.some((i) => !i.decision)}
-                  onClick={() => void runPresort()}
-                >
-                  {t('reviews.aiSuggest')}
-                </Button>
-              ) : null}
-              <Button
-                isDisabled={busy || !filteredOpen.length}
-                onClick={() => void decide(filteredOpen, 'keep')}
+            {(
+              [
+                [t('reviews.decision'), DECISIONS, decision, setDecision],
+                ...(d.review.compareSeq ? [[t('changes.change'), CHANGES, change, setChange]] : []),
+              ] as Array<[string, Opt[], string, (v: string) => void]>
+            ).map(([label, opts, value, set]) => (
+              <FilterSelect<Opt>
+                key={label}
+                label={label}
+                options={opts}
+                value={opts.find((o) => o.value === value)}
+                onChange={(o) => set(o?.value ?? '')}
+                size="narrow"
+              />
+            ))}
+            {!signed && !chainLocked ? (
+              <ProgressButton
+                busy={suggesting}
+                isDisabled={queue.locked || !decidable.some((i) => !i.decision)}
+                onClick={() => void runPresort()}
               >
-                {filteredOpen.length === decidable.length - recheck
-                  ? t('reviewsView.keepAll')
-                  : t('reviewsView.keepShown', { count: filteredOpen.length })}
+                {t('reviews.aiSuggest')}
+              </ProgressButton>
+            ) : null}
+            {filtered && items.length ? (
+              <Button appearance="subtle" onClick={clearFilters}>
+                {t('table.filter.clear')}
               </Button>
-              <Button
-                isDisabled={busy || !filteredOpen.length}
-                onClick={() => openDecide(filteredOpen, 'revoke')}
-              >
-                {filteredOpen.length === decidable.length
-                  ? t('reviewsView.revokeAll')
-                  : t('reviewsView.revokeShown', { count: filteredOpen.length })}
-              </Button>
-              <Button
-                isDisabled={busy || !filteredOpen.length}
-                onClick={() => openDecide(filteredOpen, 'exception')}
-              >
-                {filteredOpen.length === decidable.length
-                  ? t('reviewsView.exceptionAll')
-                  : t('reviewsView.exceptionShown', { count: filteredOpen.length })}
-              </Button>
-            </>
-          ) : null}
-        </FilterBar>
+            ) : null}
+          </FilterBar>
+        </Box>
         <DynamicTable
+          caption={t('projectReview.items')}
+          beforeRows={signed ? undefined : queue.toolbar}
           head={{
             cells: [
               { key: 'who', content: t('activity.who'), isSortable: true },
@@ -1158,7 +1246,10 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
                 key: i.subject.name.toLowerCase(),
                 content: (
                   <Stack as="span" space="space.200">
-                    <SubjectCell subject={i.subject} compact />
+                    <Inline as="span" alignBlock="center" shouldWrap>
+                      {!signed ? queue.checkbox(i) : null}
+                      <SubjectCell subject={i.subject} compact />
+                    </Inline>
                     {i.change === 'new' ? (
                       <Pill tone="info">{t('reviews.new')}</Pill>
                     ) : i.change === 'removed' ? (
@@ -1216,17 +1307,24 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
                       ) : i.decision === 'revoke' ? (
                         <Pill tone="danger">{t('projectReview.revoke')}</Pill>
                       ) : i.decision === 'exception' ? (
-                        <Pill tone="warning">
-                          {i.expiresAt
-                            ? t('reviewsView.exceptionUntil', { date: formatLocal(i.expiresAt) })
-                            : t('reviews.exception2')}
-                        </Pill>
+                        <Stack as="span" space="space.050">
+                          <Pill tone="warning">{t('reviews.exception2')}</Pill>
+                          {i.expiresAt ? (
+                            <Text color="color.text.subtle">
+                              {t('reviews.expiresOn')} · {formatLocal(i.expiresAt)}
+                            </Text>
+                          ) : null}
+                        </Stack>
                       ) : i.reasons.includes('Exception expired') ? (
                         <Pill tone="danger">{t('reviews.exceptionExpired')}</Pill>
                       ) : (
                         <Pill>{t('reviews.undecided')}</Pill>
                       )}
-                      {i.note ? <Text color="color.text.subtle">“{i.note}”</Text> : null}
+                      {i.note ? (
+                        <WrapAnywhere>
+                          <Text color="color.text.subtle">“{i.note}”</Text>
+                        </WrapAnywhere>
+                      ) : null}
                     </Stack>
                   ),
               },
@@ -1234,33 +1332,39 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
                 key: 'actions',
                 content:
                   i.change === 'removed' ? null : signed ? (
-                    <Button appearance="subtle" onClick={() => openNote(i)}>
+                    <Button
+                      appearance="subtle"
+                      aria-label={t('reviews.details') + ' · ' + i.subject.name}
+                      onClick={() => openNote(i)}
+                    >
                       {t('reviews.details')}
                     </Button>
                   ) : (
-                    <Inline as="span" space="space.100" alignBlock="center" shouldWrap>
-                      <Button
-                        spacing="compact"
-                        isDisabled={busy}
-                        isSelected={i.decision === 'keep' && !i.recheck}
-                        onClick={() => void decide([i.idx], 'keep')}
-                      >
-                        {t('projectReview.keep')}
-                      </Button>
-                      <Button
-                        spacing="compact"
-                        isDisabled={busy}
-                        onClick={() => openNote(i, 'revoke')}
-                      >
-                        {t('reviews.revoke')}
-                      </Button>
-                      <RowMenu label={t('reviewsView.moreActionsFor', { name: i.subject.name })}>
-                        <DropdownItem isDisabled={busy} onClick={() => openNote(i, 'exception')}>
-                          {t('reviews.exception')}
-                        </DropdownItem>
-                        <DropdownItem onClick={() => openNote(i)}>{t('reviews.note')}</DropdownItem>
-                      </RowMenu>
-                    </Inline>
+                    <RowActions
+                      name={i.subject.name}
+                      items={[
+                        {
+                          label: t('projectReview.keep'),
+                          disabled: queue.locked,
+                          onClick: () => openNote(i, 'keep'),
+                        },
+                        {
+                          label: t('reviews.revoke'),
+                          disabled: queue.locked,
+                          onClick: () => openNote(i, 'revoke'),
+                        },
+                        {
+                          label: t('reviews.exception'),
+                          disabled: queue.locked,
+                          onClick: () => openNote(i, 'exception'),
+                        },
+                        {
+                          label: t('reviews.note'),
+                          disabled: queue.locked,
+                          onClick: () => openNote(i),
+                        },
+                      ]}
+                    />
                   ),
               },
             ],
@@ -1268,9 +1372,23 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
           rowsPerPage={50}
           defaultPage={1}
           emptyView={
-            <Text as="p" color="color.text.subtle">
-              {t('reviews.noItemsMatch')}
-            </Text>
+            <div data-ar-results="">
+              <EmptyState
+                headingLevel={2}
+                headingSize="xsmall"
+                header={t('queue.none')}
+                description={
+                  filtered && d.items.length
+                    ? t('queue.remaining', { count: d.items.length })
+                    : t('reviews.noItemsMatch')
+                }
+                primaryAction={
+                  filtered ? (
+                    <Button onClick={clearFilters}>{t('table.filter.clear')}</Button>
+                  ) : undefined
+                }
+              />
+            </div>
           }
         />
         <Section title={t('reviews.reviewRecord')}>
@@ -1295,7 +1413,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
         </Section>
       </Stack>
       {confirmDialog}
-      <LevelDrawer
+      <LevelSidePanel
         levels={drawer}
         onBack={() => setDrawer((l) => l.slice(0, -1))}
         onClose={() => setDrawer([])}
@@ -1306,11 +1424,15 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
 
 function ItemDrawer({
   item,
+  preset,
+  requireKeepNote,
   readOnly,
   onSave,
   onCancel,
 }: {
   item: ReviewItem;
+  preset?: 'keep' | 'revoke' | 'exception';
+  requireKeepNote: boolean;
   readOnly: boolean;
   onSave: (
     decision: 'keep' | 'revoke' | 'exception' | null,
@@ -1319,20 +1441,63 @@ function ItemDrawer({
   ) => Promise<void>;
   onCancel: () => void;
 }) {
-  const [value, setValue] = useState<'keep' | 'revoke' | 'exception' | null>(item.decision);
+  const [value, setValue] = useState<'keep' | 'revoke' | 'exception' | null>(
+    preset ?? item.decision,
+  );
   const [note, setNote] = useState(item.note ?? '');
-  const [expiresOn, setExpiresOn] = useState('');
+  const originalDate = asLocalDate(item.expiresAt, timeZone());
+  const [expiresOn, setExpiresOn] = useState(originalDate);
+  const [invalidDate, setInvalidDate] = useState(false);
+  const badDate = useMemo(
+    () => (value === 'exception' ? expiryError(expiresOn) : ''),
+    [value, expiresOn],
+  );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const needsJustification = value === 'revoke' || value === 'exception';
+  const needsJustification =
+    value === 'revoke' || value === 'exception' || (value === 'keep' && requireKeepNote);
+  const showNoteError =
+    (needsJustification && note.trim().length > 0 && note.trim().length < 10) ||
+    note.length > NOTE_MAX_LENGTH;
   const primaryLabel =
     value === 'exception'
       ? t('reviews.grantException')
       : value === 'revoke'
-        ? t('projectReview.revoke')
+        ? t('queue.mark')
         : t('settings.save');
-  // R-9.3: the primary stays disabled until there is a valid change to the decision or note.
-  const canSave = isDecisionChangeValid(item, { value, note, expiresOn });
+  const dirty =
+    !readOnly &&
+    (value !== (preset ?? item.decision) ||
+      note !== (item.note ?? '') ||
+      expiresOn !== originalDate ||
+      invalidDate);
+  const changed =
+    !!(value && item.recheck) ||
+    value !== item.decision ||
+    note.trim() !== (item.note ?? '').trim() ||
+    (value === 'exception' && expiresOn !== originalDate);
+  const canSave =
+    changed &&
+    (!needsJustification || note.trim().length >= 10) &&
+    (value !== 'exception' || (!invalidDate && !badDate)) &&
+    isDecisionChangeValid(
+      { ...item, decision: value && item.recheck ? null : item.decision },
+      { value, note, expiresOn },
+    );
+  const submit = async () => {
+    if (!canSave || busy) return;
+    setError('');
+    setBusy(true);
+    try {
+      await onSave(value, note.trim(), value === 'exception' ? expiresOn : null);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const cancel = usePanelDraft({ dirty, busy, save: canSave ? submit : undefined }, onCancel);
+  useEffect(() => setError(''), [note, value, expiresOn]);
   return (
     <>
       <DrawerBody>
@@ -1359,115 +1524,128 @@ function ItemDrawer({
             <Text as="p">“{item.note}”</Text>
           ) : null
         ) : (
-          <Stack space="space.150">
-            <RadioField label={t('reviews.decision')}>
-              <RadioGroup
-                value={value ?? ''}
-                onChange={(e) => setValue((e.target.value || null) as typeof value)}
-                options={[
-                  {
-                    name: 'decision',
-                    value: 'keep',
-                    label: t('reviews.keepThisAccessIsStillNeeded'),
-                  },
-                  {
-                    name: 'decision',
-                    value: 'revoke',
-                    label: t('reviews.revokeRemoveThisAccessInJira'),
-                  },
-                  {
-                    name: 'decision',
-                    value: 'exception',
-                    label: t('reviews.exceptionKeepWithJustificationAndExpiry'),
-                  },
-                  { name: 'decision', value: '', label: t('reviews.undecided') },
-                ]}
-              />
-            </RadioField>
-            <FormField
-              label={t('reviews.justification')}
-              helper={
-                needsJustification
-                  ? t('reviews.requiredAtLeast10CharactersBecomes')
-                  : t('reviews.optionalNotesBecomePartOfThe')
-              }
-            >
-              {(fid, helperId) => (
-                <>
-                  <Textarea
-                    id={fid}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    resize="vertical"
-                    isInvalid={
-                      (needsJustification && note.trim().length > 0 && note.trim().length < 10) ||
-                      note.length > NOTE_MAX_LENGTH
-                    }
-                    aria-describedby={`${helperId} ${fid}-character-counter`}
-                  />
-                  <CharacterCounter
-                    inputId={fid}
-                    maxCharacters={NOTE_MAX_LENGTH}
-                    currentValue={note}
-                  />
-                </>
-              )}
-            </FormField>
-            {value === 'exception' ? (
+          <Box
+            ref={(node: HTMLDivElement | null) => {
+              if (node) node.inert = busy;
+            }}
+          >
+            <Stack space="space.150">
+              <Text as="p">{t('queue.effect')}</Text>
+              {needsJustification ? <RequiredLegend /> : null}
+              {item.recheck ? (
+                <Text as="p">{recheckDetail(item.decision, item.recheck.currentPermissions)}</Text>
+              ) : null}
+              <RadioField label={t('reviews.decision')}>
+                <RadioGroup
+                  value={value ?? ''}
+                  onChange={(e) => setValue((e.target.value || null) as typeof value)}
+                  options={[
+                    {
+                      name: 'decision',
+                      value: 'keep',
+                      label: t('reviews.keepThisAccessIsStillNeeded'),
+                    },
+                    {
+                      name: 'decision',
+                      value: 'revoke',
+                      label: t('reviews.revokeRemoveThisAccessInJira'),
+                    },
+                    {
+                      name: 'decision',
+                      value: 'exception',
+                      label: t('reviews.exceptionKeepWithJustificationAndExpiry'),
+                    },
+                    { name: 'decision', value: '', label: t('reviews.undecided') },
+                  ]}
+                />
+              </RadioField>
               <FormField
-                label={t('reviews.expiresOn')}
-                helper={t('reviewsView.expiresHelper', {
-                  dateHelper: dateHelper(),
-                  registered: t('exceptions.registeredOnSave'),
-                })}
+                label={
+                  <>
+                    {t('reviews.justification')}
+                    {needsJustification ? <RequiredAsterisk /> : null}
+                  </>
+                }
+                helper={
+                  needsJustification
+                    ? t('reviews.requiredAtLeast10CharactersBecomes')
+                    : t('reviews.optionalNotesBecomePartOfThe')
+                }
               >
                 {(fid, helperId) => (
-                  <DateField
-                    id={fid}
-                    describedBy={helperId}
-                    value={expiresOn}
-                    onChange={(d) => setExpiresOn(d)}
-                  />
+                  <>
+                    <Textarea
+                      id={fid}
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      resize="vertical"
+                      isRequired={needsJustification}
+                      isInvalid={showNoteError}
+                      aria-invalid={showNoteError}
+                      aria-describedby={`${helperId} ${fid}-character-counter`}
+                    />
+                    <CharacterCounter
+                      inputId={fid}
+                      maxCharacters={NOTE_MAX_LENGTH}
+                      currentValue={note}
+                      {...counterText(note, NOTE_MAX_LENGTH)}
+                    />
+                  </>
                 )}
               </FormField>
-            ) : null}
-            {/* R-9.4: the save error sits under the fields, next to the pinned Save. */}
-            {error ? (
-              <SectionMessage appearance="error">
-                <Text as="p">{error}</Text>
-              </SectionMessage>
-            ) : null}
-          </Stack>
+              {value === 'exception' ? (
+                <FormField
+                  label={
+                    <>
+                      {t('reviews.expiresOn')}
+                      <RequiredAsterisk />
+                    </>
+                  }
+                  helper={t('reviewsView.expiresHelper', {
+                    dateHelper: dateHelper(),
+                    registered: t('exceptions.registeredOnSave'),
+                  })}
+                >
+                  {(fid, helperId) => (
+                    <>
+                      <DateField
+                        required
+                        label={t('reviews.expiresOn')}
+                        id={fid}
+                        describedBy={badDate ? helperId + ' ' + fid + '-error' : helperId}
+                        value={expiresOn}
+                        onChange={setExpiresOn}
+                        onInvalidChange={setInvalidDate}
+                      />
+                      {badDate ? (
+                        <Box id={fid + '-error'}>
+                          <ErrorMessage iconLabel={t('message.error')}>{badDate}</ErrorMessage>
+                        </Box>
+                      ) : null}
+                    </>
+                  )}
+                </FormField>
+              ) : null}
+              {/* R-9.4: the save error sits under the fields, next to the pinned Save. */}
+              {error ? (
+                <SectionMessage appearance="error" iconLabel={t('message.error')}>
+                  <Text as="p">{error}</Text>
+                </SectionMessage>
+              ) : null}
+            </Stack>
+          </Box>
         )}
       </DrawerBody>
       {readOnly ? null : (
-        <DrawerFooter onCancel={onCancel}>
-          <Button
+        <DrawerFooter onCancel={cancel} disabled={busy}>
+          <ProgressButton
             appearance="primary"
             isDisabled={!canSave || busy}
-            isLoading={busy}
-            onClick={async () => {
-              setError('');
-              if (needsJustification && note.trim().length < 10) {
-                setError(t('reviews.addAJustificationAtLeast10'));
-                return;
-              }
-              if (value === 'exception' && !expiresOn) {
-                setError(t('reviews.exceptionExpiryDateIsRequired'));
-                return;
-              }
-              setBusy(true);
-              try {
-                await onSave(value, note.trim(), value === 'exception' ? expiresOn : null);
-              } catch (e) {
-                setError(errorText(e));
-              } finally {
-                setBusy(false);
-              }
-            }}
+            busy={busy}
+            onClick={() => void submit()}
           >
             {primaryLabel}
-          </Button>
+          </ProgressButton>
         </DrawerFooter>
       )}
     </>
@@ -1757,7 +1935,7 @@ function VerifyChainPanel({ onDone }: { onDone: () => void }) {
                 : t('reviewsView.chainBroken', { seq: result.brokenAt ?? '?' })}
             </Pill>
             {!result.ok && result.reason ? (
-              <SectionMessage appearance="error">
+              <SectionMessage appearance="error" iconLabel={t('message.error')}>
                 <Text as="p">{trServer(result.reason)}</Text>
               </SectionMessage>
             ) : null}
@@ -1829,6 +2007,7 @@ function VerifyDrawer({
   const [job, setJob] = useState<VerifyJob | null>(null);
   const [deepError, setDeepError] = useState('');
   const [polling, setPolling] = useState(false);
+  const starting = useRef(false);
 
   const checkSignature = async () => {
     setSigError('');
@@ -1851,31 +2030,46 @@ function VerifyDrawer({
 
   useEffect(() => {
     if (!polling || !job?.id) return;
-    if (
-      job.status === 'ok' ||
-      job.status === 'mismatch' ||
-      job.status === 'purged' ||
-      job.status === 'error'
-    ) {
-      setPolling(false);
-      return;
-    }
-    const t = window.setTimeout(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
       void call<VerifyJob>('getVerifyJob', { jobId: job.id })
-        .then(setJob)
+        .then((result) => {
+          if (cancelled) return;
+          if (
+            !result ||
+            result.id !== job.id ||
+            !['ok', 'mismatch', 'purged', 'error', 'pending', 'running'].includes(result.status)
+          ) {
+            throw new Error(t('api.unexpectedResponse'));
+          }
+          setJob(result);
+          if (result.status === 'error') setDeepError(errorText(result.error));
+          if (result.status !== 'pending' && result.status !== 'running') setPolling(false);
+        })
         .catch((e) => {
+          if (cancelled) return;
           setDeepError(errorText(e));
           setPolling(false);
         });
     }, 1500);
-    return () => window.clearTimeout(t);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [polling, job]);
 
   const startDeep = async () => {
+    if (starting.current || polling) return;
     setDeepError('');
     setPolling(true);
+    // An interrupted status read leaves a live job. Retry the read rather
+    // than creating another verification and audit event.
+    if (job?.status === 'pending' || job?.status === 'running') return;
+    starting.current = true;
+    setJob(null);
     try {
       const r = await call<{ jobId: string }>('startSnapshotVerify', { reviewId });
+      if (!r?.jobId) throw new Error(t('api.unexpectedResponse'));
       setJob({
         id: r.jobId,
         status: 'pending',
@@ -1886,15 +2080,10 @@ function VerifyDrawer({
     } catch (e) {
       setDeepError(errorText(e));
       setPolling(false);
+    } finally {
+      starting.current = false;
     }
   };
-
-  const deepDone =
-    job &&
-    (job.status === 'ok' ||
-      job.status === 'mismatch' ||
-      job.status === 'purged' ||
-      job.status === 'error');
 
   return (
     <>
@@ -1930,7 +2119,7 @@ function VerifyDrawer({
                 ]}
               />
               {!sig.ok ? (
-                <SectionMessage appearance="error">
+                <SectionMessage appearance="error" iconLabel={t('message.error')}>
                   <Text as="p">{t('reviews.storedRecordsNoLongerMatchThe')}</Text>
                 </SectionMessage>
               ) : null}
@@ -1942,31 +2131,32 @@ function VerifyDrawer({
             {t('reviewsView.recomputesHash', { seq: snapshotSeq })}
           </Text>
           {/* Default appearance: the footer already holds the panel's one primary (Done). */}
-          {!job ? (
-            <Button onClick={() => void startDeep()}>{t('reviews.checkSnapshotIntegrity')}</Button>
+          {!job && !deepError ? (
+            <ProgressButton isDisabled={polling} busy={polling} onClick={() => void startDeep()}>
+              {t('reviews.checkSnapshotIntegrity')}
+            </ProgressButton>
           ) : null}
-          {polling && !deepDone ? (
+          {polling ? (
             <Stack space="space.200">
-              <ProgressBar isIndeterminate />
-              <Text color="color.text.subtle">{t('reviews.checkingSnapshotFacts')}</Text>
+              <ProgressBar isIndeterminate ariaLabel={t('reviews.checkingSnapshotFacts')} />
+              <Box role="status">
+                <Text color="color.text.subtle">{t('reviews.checkingSnapshotFacts')}</Text>
+              </Box>
             </Stack>
           ) : null}
           {deepError ? (
             <ErrorState
               title={t('reviews.snapshotIntegrityCouldNotBeChecked')}
               message={deepError}
-              retry={() => {
-                setJob(null);
-                void startDeep();
-              }}
+              retry={() => void startDeep()}
             />
           ) : null}
           {job?.status === 'purged' ? (
-            <SectionMessage appearance="warning">
+            <SectionMessage appearance="warning" iconLabel={t('message.warning')}>
               <Text as="p">{t('reviews.snapshotDataWasDeletedByRetention')}</Text>
             </SectionMessage>
           ) : null}
-          {deepDone && job.status !== 'purged' ? (
+          {job && (job.status === 'ok' || job.status === 'mismatch') ? (
             <Stack space="space.200">
               <Pill tone={job.status === 'ok' ? 'success' : 'danger'}>
                 {job.status === 'ok' ? t('reviews.verified') : t('reviews.mismatch')}
@@ -1978,7 +2168,7 @@ function VerifyDrawer({
                 ]}
               />
               {job.status === 'mismatch' ? (
-                <SectionMessage appearance="error">
+                <SectionMessage appearance="error" iconLabel={t('message.error')}>
                   <Text as="p">{t('reviews.recomputedSnapshotHashDoesNotMatch')}</Text>
                 </SectionMessage>
               ) : null}
@@ -2008,8 +2198,20 @@ function SignDrawer({
   const [attest, setAttest] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const validationId = useId();
+  const checkbox = useRef<HTMLInputElement | null>(null);
+  const [missing, setMissing] = useState(false);
+  const signing = useRef(false);
+  const cancel = usePanelDraft({ dirty: false, busy }, onCancel);
   const items = detail.items.filter((i) => i.change !== 'removed');
   const sign = async () => {
+    if (signing.current) return;
+    if (!attest) {
+      setMissing(true);
+      requestAnimationFrame(() => checkbox.current?.focus());
+      return;
+    }
+    signing.current = true;
     setBusy(true);
     setError('');
     try {
@@ -2024,11 +2226,20 @@ function SignDrawer({
       );
       onSigned();
     } catch (e) {
-      setError(errorText(e));
+      const reason = errorText(e);
+      setError(reason === t('api.somethingWentWrong') ? t('errors.save') : reason);
     } finally {
+      signing.current = false;
       setBusy(false);
     }
   };
+  const feedback = error ? (
+    <Box role="alert">
+      <SectionMessage appearance="error" iconLabel={t('message.error')}>
+        <Text as="p">{error}</Text>
+      </SectionMessage>
+    </Box>
+  ) : undefined;
   return (
     <>
       <DrawerBody>
@@ -2050,26 +2261,41 @@ function SignDrawer({
         <Text as="p" color="color.text.subtle">
           {t('reviews.signingLocksTheReviewSignatureV2')}
         </Text>
-        <Checkbox
-          isChecked={attest}
-          onChange={(e) => setAttest(e.target.checked)}
-          label={t('reviewsView.attestation')}
-        />
-        {error ? (
-          <SectionMessage appearance="error">
-            <Text as="p">{error}</Text>
-          </SectionMessage>
-        ) : null}
+        <RequiredLegend />
+        <Box>
+          <Checkbox
+            ref={checkbox}
+            isChecked={attest}
+            isRequired
+            isDisabled={busy}
+            isInvalid={missing}
+            aria-invalid={missing}
+            aria-describedby={missing ? validationId : undefined}
+            onChange={(e) => {
+              setMissing(false);
+              setError('');
+              setAttest(e.target.checked);
+            }}
+            label={t('reviewsView.attestation')}
+          />
+          <Box id={validationId} aria-live="polite">
+            {missing ? (
+              <ErrorMessage iconLabel={t('message.error')}>
+                {t('reviews.checkAttestation')}
+              </ErrorMessage>
+            ) : null}
+          </Box>
+        </Box>
       </DrawerBody>
-      <DrawerFooter onCancel={onCancel}>
-        <Button
+      <DrawerFooter onCancel={cancel} disabled={busy} feedback={feedback}>
+        <ProgressButton
           appearance="primary"
-          isDisabled={!attest}
-          isLoading={busy}
+          isDisabled={busy}
+          busy={busy}
           onClick={() => void sign()}
         >
           {t('reviews.signOff')}
-        </Button>
+        </ProgressButton>
       </DrawerFooter>
     </>
   );

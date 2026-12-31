@@ -1,72 +1,154 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { router } from '@forge/bridge';
-import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
-import { Text } from '@atlaskit/primitives';
-import { call, errorText } from '../api';
+import { ProgressButton } from '../ProgressButton';
+import LinkButton from '@atlaskit/button/link';
+import Heading from '@atlaskit/heading';
+import { Box, Inline, Stack, Text } from '@atlaskit/primitives';
+import { call } from '../api';
 import { t } from '../i18n';
-import { useToast } from '../Toast';
 
 export const APP_NAME = 'AccessRadar';
 
 type Answer = 'dismissed' | 'done';
 
-/**
- * Radrly standard Marketplace review request: one discovery SectionMessage, no X, no link in the
- * body, three labelled actions. The parent owns the trigger and the persistence.
- */
 export function ReviewPromptMessage({
   url,
   onAnswer,
-  open = (u: string) => void router.open(u),
+  saving = null,
+  open = (u: string) => router.open(u),
 }: {
   url: string;
-  onAnswer: (answer: Answer) => void;
-  open?: (url: string) => void;
+  saving?: Answer | 'retry' | 'write' | null;
+  onAnswer: (answer: Answer, trigger: HTMLElement, action?: 'write') => void;
+  open?: (url: string) => Promise<void>;
 }) {
   const appName = APP_NAME;
   return (
-    <SectionMessage
-      appearance="discovery"
-      title={t('reviewPrompt.title', { appName })}
-      headingLevel="h2"
-      actions={[
-        <SectionMessageAction
-          key="open"
+    <Stack space="space.050">
+      <Heading size="xsmall" as="h2">
+        {t('reviewPrompt.title', { appName })}
+      </Heading>
+      <Text as="p" color="color.text.subtle">
+        {t('reviewPrompt.body', { appName })}
+      </Text>
+      <Inline space="space.050" shouldWrap>
+        <LinkButton
+          aria-disabled={!!saving}
           href={url}
-          onClick={(event) => {
+          onClick={async (event) => {
             event.preventDefault();
-            onAnswer('done');
-            open(url);
+            const trigger = event.currentTarget;
+            try {
+              await open(url);
+            } catch {
+              // Forge rejects the request when the user cancels.
+              return;
+            }
+            onAnswer('done', trigger, 'write');
           }}
         >
           {t('reviewPrompt.open')}
-        </SectionMessageAction>,
-        <SectionMessageAction key="done" onClick={() => onAnswer('done')}>
+        </LinkButton>
+        <ProgressButton
+          aria-disabled={!!saving}
+          appearance="subtle"
+          busy={saving === 'done'}
+          onClick={(event) => onAnswer('done', event.currentTarget)}
+        >
           {t('reviewPrompt.alreadyDone')}
-        </SectionMessageAction>,
-        <SectionMessageAction key="dismiss" onClick={() => onAnswer('dismissed')}>
+        </ProgressButton>
+        <ProgressButton
+          aria-disabled={!!saving}
+          appearance="subtle"
+          busy={saving === 'dismissed'}
+          onClick={(event) => onAnswer('dismissed', event.currentTarget)}
+        >
           {t('reviewPrompt.dismiss')}
-        </SectionMessageAction>,
-      ]}
-    >
-      <Text as="p">{t('reviewPrompt.body', { appName })}</Text>
-    </SectionMessage>
+        </ProgressButton>
+      </Inline>
+    </Stack>
   );
 }
 
-/** Stores the answer once per site and hides the request at once, for good. No tracking. */
 export function ReviewPrompt({ url }: { url: string }) {
-  const toast = useToast();
   const [hidden, setHidden] = useState(false);
+  const pending = useRef(false);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const [saving, setSaving] = useState<Answer | 'retry' | 'write' | null>(null);
+  const [failed, setFailed] = useState<Answer | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const prompt = useRef<HTMLDivElement>(null);
+  const confirmation = useRef<HTMLDivElement>(null);
+  const focusRetry = useRef(false);
+  useLayoutEffect(() => {
+    if (confirmed) confirmation.current?.focus();
+    if (focusRetry.current && !saving) {
+      focusRetry.current = false;
+      retryRef.current?.focus();
+    }
+  }, [confirmed, failed, saving]);
+  if (confirmed)
+    return (
+      <Box ref={confirmation} tabIndex={-1} onBlur={() => setConfirmed(false)}>
+        <Text as="p" color="color.text.subtle">
+          {t('reviewPrompt.hidden')}
+        </Text>
+      </Box>
+    );
   if (hidden) return null;
-  const answer = async (choice: Answer) => {
-    setHidden(true);
+  const openListing = async (target: string) => {
+    if (pending.current) throw new Error('Already pending');
+    pending.current = true;
     try {
-      await call('answerReviewPrompt', { choice });
-    } catch (e) {
-      setHidden(false);
-      toast.error(errorText(e));
+      await router.open(target);
+    } finally {
+      pending.current = false;
     }
   };
-  return <ReviewPromptMessage url={url} onAnswer={(choice) => void answer(choice)} />;
+  const answer = async (
+    choice: Answer,
+    trigger: HTMLElement,
+    action: Answer | 'retry' | 'write' = choice,
+  ) => {
+    if (pending.current) return;
+    pending.current = true;
+    setSaving(action);
+    try {
+      const result = await call<{ state: Answer }>('answerReviewPrompt', { choice });
+      if (result?.state !== choice) throw new Error();
+      setConfirmed(document.hasFocus() && !!prompt.current?.contains(document.activeElement));
+      setHidden(true);
+    } catch {
+      focusRetry.current = document.hasFocus() && document.activeElement === trigger;
+      setFailed(choice);
+    } finally {
+      pending.current = false;
+      setSaving(null);
+    }
+  };
+  return (
+    <Stack ref={prompt} space="space.050" testId="review-prompt">
+      <ReviewPromptMessage
+        url={url}
+        open={openListing}
+        saving={saving}
+        onAnswer={(choice, trigger, action) => void answer(choice, trigger, action)}
+      />
+      {failed ? (
+        <Inline alignBlock="center" space="space.100" shouldWrap>
+          <Box role="alert">
+            <Text color="color.text.danger">{t('reviewPrompt.failed')}</Text>
+          </Box>
+          <ProgressButton
+            ref={retryRef}
+            aria-disabled={!!saving}
+            busy={saving === 'retry'}
+            onClick={(event) => void answer(failed, event.currentTarget, 'retry')}
+          >
+            {t('ui.tryAgain')}
+          </ProgressButton>
+        </Inline>
+      ) : null}
+    </Stack>
+  );
 }

@@ -170,13 +170,48 @@ export function formatLocalDate(ms: number | null | undefined, tz = timeZone()):
   }).format(new Date(ms));
 }
 
+/**
+ * Local start of the current or next UTC schedule window. Use the scheduled
+ * date's offset, which can differ from today's across a DST transition.
+ */
+export function scheduleStart(
+  hourUtc: number,
+  weekday: number | undefined,
+  now = Date.now(),
+  zone = timeZone(),
+) {
+  const start = new Date(now);
+  const today = start.getUTCDay() || 7;
+  let days = weekday === undefined ? 0 : (weekday - today + 7) % 7;
+  if (days === 0 && hourUtc < start.getUTCHours()) days = weekday === undefined ? 1 : 7;
+  start.setUTCDate(start.getUTCDate() + days);
+  start.setUTCHours(hourUtc, 0, 0, 0);
+  const instant = start.getTime();
+  const utc = asLocalDate(instant, 'UTC');
+  const local = asLocalDate(instant, zone);
+  const dayOffset = local === utc ? 0 : local < utc ? -1 : 1;
+  return { instant, dayOffset, time: formatLocalTime(instant, zone) };
+}
+
 /** Local wall-clock time in the viewer's zone and Jira locale, e.g. "06:30 PM" (en-US) or "18:30" (en-GB). */
 export function formatLocalTime(ms: number, tz = timeZone()): string {
   return new Intl.DateTimeFormat(getFormatLocale(), {
     timeZone: tz,
     hour: '2-digit',
     minute: '2-digit',
-  }).format(new Date(ms));
+  })
+    .formatToParts(new Date(ms))
+    .map(({ type, value }) => {
+      // A schedule can wrap around a clock, but not inside its localized day period.
+      const text = value.replace(/\s/gu, '\u00a0');
+      return type === 'dayPeriod'
+        ? text.replace(
+            /([\p{Script=Han}\p{Script=Hangul}])(?=[\p{Script=Han}\p{Script=Hangul}])/gu,
+            '$1\u2060',
+          )
+        : text;
+    })
+    .join('');
 }
 
 /** ISO-like UTC timestamp for evidence: "2026-10-09 16:30:05 UTC". */
@@ -407,7 +442,19 @@ export function datePlaceholder(locale = getFormatLocale()): string {
       )
       .join('')
       .replace(/[\u200e\u200f\u061c]/g, '');
-    return /YYYY/.test(text) && /MM/.test(text) && /DD/.test(text) ? text : 'YYYY-MM-DD';
+    const mask = /YYYY/.test(text) && /MM/.test(text) && /DD/.test(text) ? text : 'YYYY-MM-DD';
+    const language = locale.toLowerCase().split('-')[0];
+    const units: Record<string, [string, string]> = {
+      pl: ['DD', 'RRRR'],
+      de: ['TT', 'JJJJ'],
+      fr: ['JJ', 'AAAA'],
+      es: ['DD', 'AAAA'],
+      pt: ['DD', 'AAAA'],
+      it: ['GG', 'AAAA'],
+      nl: ['DD', 'JJJJ'],
+    };
+    const [day, year] = units[language] ?? ['DD', 'YYYY'];
+    return mask.replace('DD', day).replace('YYYY', year);
   } catch {
     return 'YYYY-MM-DD';
   }
@@ -447,4 +494,36 @@ export function dateError(locale = getFormatLocale()): string {
  */
 export function isInvalidDateText(text: string, locale = getFormatLocale()): boolean {
   return text.trim() !== '' && parseDateInput(text, locale) === null;
+}
+
+/** Calendar day for the date control in the same time zone used by the resolver. */
+export function asLocalDate(instant: number | null | undefined, timeZone: string) {
+  if (!instant) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(instant);
+  return ['year', 'month', 'day']
+    .map((key) => parts.find((part) => part.type === key)?.value)
+    .join('-');
+}
+
+/** Month in the Jira profile's time zone, including the year at the month boundary. */
+export function formatLocalMonth(ms: number, tz = timeZone()) {
+  return new Intl.DateTimeFormat(getFormatLocale(), {
+    year: 'numeric',
+    month: 'long',
+    timeZone: tz,
+  }).format(ms);
+}
+
+/** A parsed calendar day is not an instant. Converting it to UTC can move it to yesterday. */
+export function dateInputIso(text: string, locale = getFormatLocale()): string | null {
+  const parsed = parseDateInput(text, locale);
+  if (!parsed) return null;
+  return [parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('-');
 }

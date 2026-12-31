@@ -1,36 +1,48 @@
+import { useNavigationResizeFocus } from './useNavigationResizeFocus';
+import { ProgressButton } from './ProgressButton';
+import { OptionPicker } from './OptionPicker';
+import { ActionNotice } from './Toast';
+import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
+import { calendarText } from './optionText';
+import { cssMap as compiledCssMap } from '@compiled/react';
+import { Box } from '@atlaskit/primitives/compiled/box';
+import { Stack } from '@atlaskit/primitives/compiled/stack';
+import { cssMap, cx } from '@atlaskit/css';
+import { token } from '@atlaskit/tokens';
 import {
   Children,
+  Fragment,
   Component,
   isValidElement,
   useEffect,
   useId,
+  useRef,
   useState,
+  type Ref,
   type KeyboardEvent,
+  type FocusEvent,
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { IconButton } from '@atlaskit/button/new';
-import LinkStyleButton from '@atlaskit/button/standard-button';
+import Button from '@atlaskit/button/default/button';
 import Breadcrumbs, { BreadcrumbsItem } from '@atlaskit/breadcrumbs';
-import DropdownMenu, { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
-import { ErrorMessage, HelperMessage, Label } from '@atlaskit/form';
+import { ErrorMessage, HelperMessage, Label, RequiredAsterisk } from '@atlaskit/form';
 import Heading from '@atlaskit/heading';
 import LockIcon from '@atlaskit/icon/core/lock-locked';
-import ShowMoreIcon from '@atlaskit/icon/core/show-more-horizontal';
 import Lozenge from '@atlaskit/lozenge';
 import AdsPageHeader from '@atlaskit/page-header';
-import { Box, Inline, Stack, Text, xcss } from '@atlaskit/primitives';
+import { Inline, Text } from '@atlaskit/primitives';
+import { MetricText } from '@atlaskit/primitives/compiled/metric-text';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
-import Select from '@atlaskit/select';
 import Toggle from '@atlaskit/toggle';
 import Tooltip from '@atlaskit/tooltip';
-import { DatePicker } from '@atlaskit/datetime-picker';
+import DatePicker from './LocalizedDatePicker';
 import {
   dateError,
   datePlaceholder,
   formatIsoDate,
   getFormatLocale,
-  isInvalidDateText,
+  dateInputIso,
   parseDateInput,
 } from './format';
 
@@ -64,6 +76,7 @@ export function useMaxWidth(px: number): boolean {
  * scrolls as one.
  */
 export function SplitLayout({ sidebar, children }: { sidebar: ReactNode; children: ReactNode }) {
+  useNavigationResizeFocus();
   return (
     <div className="split-layout">
       <aside className="split-sidebar">{sidebar}</aside>
@@ -92,6 +105,7 @@ export function PageFrame({
   return (
     <div className="page-frame">
       {header}
+      <ActionNotice page />
       {notice ? <div className="page-notice">{notice}</div> : null}
       <main className={fixed ? 'page-fixed' : 'page-scroll'}>{children}</main>
     </div>
@@ -115,8 +129,8 @@ export class PanelErrorBoundary extends Component<
 > {
   state = { error: null as string | null };
 
-  static getDerivedStateFromError(error: unknown) {
-    return { error: error instanceof Error ? error.message : String(error) };
+  static getDerivedStateFromError() {
+    return { error: t('ui.panelRecovery') };
   }
 
   render() {
@@ -168,87 +182,24 @@ export function PagePinned({ children }: { children: ReactNode }) {
  * Pull full-width meta up under the title row: cancel ADS title/actions end (space.100) and outer
  * end (space.200), leaving Stack space.100 between title and description.
  */
-const pageHeaderTightenStyles = xcss({ marginBlockEnd: 'space.negative.300' });
+const pageHeaderTightenStyles = cssMap({ root: { marginBlockEnd: token('space.negative.300') } });
 /** Restore the AdsPageHeader outer end margin after the tighten pull. */
-const pageHeaderWithMetaStyles = xcss({ paddingBlockEnd: 'space.200' });
+const pageHeaderWithMetaStyles = cssMap({ root: { paddingBlockEnd: token('space.200') } });
 
-/**
- * Collapse header actions: max 2 visible (primary last + one secondary). At ≤900px only
- * primary stays visible. Overflow goes in Atlaskit DropdownMenu "More".
- */
-function collapseHeaderActions(actions: ReactNode, compact: boolean): ReactNode {
-  const items = Children.toArray(actions).filter(Boolean);
-  const maxVisible = compact ? 1 : 2;
-  if (items.length <= maxVisible) {
-    return (
-      <Inline space="space.100" alignBlock="center" shouldWrap={false}>
-        {items}
-      </Inline>
-    );
-  }
-  const primary = items[items.length - 1];
-  const earlier = items.slice(0, -1);
-  const visibleExtra = compact ? [] : earlier.slice(-1);
-  const overflow = compact ? earlier : earlier.slice(0, -1);
-  return (
-    <Box xcss={pageHeaderActionsStyles}>
-      <Inline space="space.100" alignBlock="center" shouldWrap={false}>
-        {overflow.length > 0 ? <MoreHeaderActions items={overflow} /> : null}
-        {visibleExtra}
-        {primary}
-      </Inline>
-    </Box>
+function flattenActions(actions: ReactNode): ReactNode[] {
+  return Children.toArray(actions).flatMap((item) =>
+    isValidElement<{ children: ReactNode }>(item) && item.type === Fragment
+      ? flattenActions(item.props.children)
+      : [item],
   );
 }
-
-function actionLabel(node: ReactNode, fallback: string): string {
-  if (!isValidElement(node)) return fallback;
-  const props = node.props as { label?: string; children?: ReactNode };
-  if (typeof props.label === 'string' && props.label.trim()) return props.label;
-  if (typeof props.children === 'string' && props.children.trim()) return props.children;
-  return fallback;
-}
-
-function MoreHeaderActions({ items }: { items: ReactNode[] }) {
-  return (
-    <DropdownMenu
-      placement="bottom-end"
-      shouldRenderToParent
-      trigger={({ triggerRef, ...props }) => (
-        <IconButton {...props} ref={triggerRef} icon={ShowMoreIcon} label={t('ui.moreActions')} />
-      )}
-    >
-      <DropdownItemGroup>
-        {items.map((item, index) => {
-          if (!isValidElement(item)) return null;
-          const props = item.props as {
-            onClick?: (e: React.MouseEvent) => void;
-            isDisabled?: boolean;
-            children?: ReactNode;
-          };
-          return (
-            <DropdownItem
-              key={index}
-              isDisabled={props.isDisabled}
-              onClick={(e) => props.onClick?.(e as unknown as React.MouseEvent)}
-            >
-              {actionLabel(item, t('ui.actionN', { n: index + 1 }))}
-            </DropdownItem>
-          );
-        })}
-      </DropdownItemGroup>
-    </DropdownMenu>
-  );
-}
-
-const pageHeaderActionsStyles = xcss({ flexShrink: 0 });
 
 export type PageBreadcrumb = { text: string; onClick?: () => void };
 
 /** ADS breadcrumbs for detail/child pages (R-3.15–3.20). Last item is the current page (no link). */
 export function pageBreadcrumbs(items: PageBreadcrumb[]): ReactElement {
   return (
-    <Breadcrumbs maxItems={4}>
+    <Breadcrumbs>
       {items.map((item, i) => (
         <BreadcrumbsItem
           key={`${item.text}-${i}`}
@@ -271,7 +222,7 @@ export function pageBreadcrumbs(items: PageBreadcrumb[]): ReactElement {
 /**
  * ADS PageHeader (R-3.9–3.20). Put the primary action LAST. Title truncates to one line with
  * Tooltip for the full string. Status/description sit under the title — never between title and
- * actions. ≤~900px: only primary visible (rest in More) and actions wrap to their own row below.
+ * actions. ≤~900px: actions wrap to their own row below.
  * Detail pages pass `breadcrumbs` (not a Back / “All X” action).
  */
 export function PageHeader({
@@ -291,10 +242,14 @@ export function PageHeader({
   /** Pages with tabs: the tab bar replaces the separator under the header. */
   flush?: boolean;
 }) {
-  // ≤900px (shared breakpoint, R-1.16): actions below the title, only the primary outside More.
-  const stackActions = useMaxWidth(900);
+  const compact = useMaxWidth(900);
+  const stackActions = compact || flattenActions(actions).length > 1;
   const actionRow = actions ? (
-    <div className="page-header-actions">{collapseHeaderActions(actions, stackActions)}</div>
+    <div className="page-header-actions">
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        {actions}
+      </Inline>
+    </div>
   ) : null;
   const meta =
     status || description ? (
@@ -303,11 +258,23 @@ export function PageHeader({
         {description ? <Text color="color.text.subtle">{description}</Text> : null}
       </Inline>
     ) : null;
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const titleNode = (
-    <Tooltip content={title}>
+    <Tooltip
+      content={title}
+      isScreenReaderAnnouncementDisabled
+      canAppear={() => {
+        const heading = titleRef.current;
+        return (
+          !!heading &&
+          heading.scrollWidth > heading.clientWidth &&
+          getComputedStyle(heading).overflowX !== 'visible'
+        );
+      }}
+    >
       {(tooltipProps) => (
         <span {...tooltipProps}>
-          <Heading size="large" as="h1">
+          <Heading ref={titleRef} size="large" as="h1">
             {title}
           </Heading>
         </span>
@@ -317,7 +284,7 @@ export function PageHeader({
   const header = (
     <AdsPageHeader
       breadcrumbs={breadcrumbs}
-      actions={!stackActions && actionRow ? (actionRow as unknown as ReactElement) : undefined}
+      actions={!stackActions && actionRow ? actionRow : undefined}
       truncateTitle
       disableTitleStyles
     >
@@ -329,9 +296,9 @@ export function PageHeader({
       {!meta && !stackActions ? (
         header
       ) : (
-        <Box xcss={meta ? pageHeaderWithMetaStyles : undefined}>
+        <Box xcss={meta ? pageHeaderWithMetaStyles.root : undefined}>
           <Stack space="space.100">
-            {meta ? <Box xcss={pageHeaderTightenStyles}>{header}</Box> : header}
+            {meta ? <Box xcss={pageHeaderTightenStyles.root}>{header}</Box> : header}
             {meta}
             {stackActions ? actionRow : null}
           </Stack>
@@ -341,7 +308,7 @@ export function PageHeader({
   );
 }
 
-const sectionHeaderStyles = xcss({ minWidth: '0' });
+const sectionHeaderStyles = cssMap({ root: { minWidth: '0' } });
 
 export function SectionHeader({
   title,
@@ -358,10 +325,10 @@ export function SectionHeader({
 }) {
   return (
     <Inline space="space.200" alignBlock="center" spread="space-between" shouldWrap>
-      <Box xcss={sectionHeaderStyles}>
+      <Box xcss={sectionHeaderStyles.root}>
         <Stack space="space.050">
           <Inline space="space.100" alignBlock="center" shouldWrap>
-            <Heading size="medium" as={as}>
+            <Heading size="small" as={as}>
               {title}
             </Heading>
             {status}
@@ -383,39 +350,64 @@ export function MetricGrid({ children }: { children: ReactNode }) {
   return <div className="metric-grid">{children}</div>;
 }
 
-const metricStyles = xcss({
-  minWidth: '0',
-  padding: 'space.150',
-  borderWidth: 'border.width',
-  borderStyle: 'solid',
-  borderColor: 'color.border',
-  borderRadius: 'radius.large',
-  backgroundColor: 'elevation.surface.raised',
-  overflowWrap: 'anywhere',
+const metricStyles = cssMap({
+  root: {
+    minWidth: '0',
+    padding: token('space.150'),
+    borderWidth: token('border.width'),
+    borderStyle: 'solid',
+    borderColor: token('color.border'),
+    borderRadius: token('radius.large'),
+    overflowWrap: 'anywhere',
+  },
 });
 
 /** The KPI tile surface (shared by Metric and its skeleton). */
-export function MetricTile({ children }: { children: ReactNode }) {
-  return <Box xcss={metricStyles}>{children}</Box>;
+export function MetricTile({
+  children,
+  overall = false,
+}: {
+  children: ReactNode;
+  overall?: boolean;
+}) {
+  return (
+    <Box
+      data-ar-metric={overall ? 'overall' : 'standard'}
+      backgroundColor={overall ? 'color.background.neutral' : 'elevation.surface.raised'}
+      xcss={metricStyles.root}
+    >
+      {children}
+    </Box>
+  );
 }
 
-/** One KPI tile: ADS Box on the raised surface with label, value (Heading) and hint. */
-export function Metric({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+/** One summary can carry the primary value treatment. */
+export function Metric({
+  label,
+  value,
+  hint,
+  overall = false,
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: string;
+  overall?: boolean;
+}) {
   return (
-    <MetricTile>
-      <Stack space="space.050">
-        <Text size="small" color="color.text.subtle">
-          {label}
+    <MetricTile overall={overall}>
+      <Text weight="medium">{label}</Text>
+      <Box data-ar-value="">
+        <MetricText size="medium">
+          {typeof value === 'number'
+            ? new Intl.NumberFormat(getFormatLocale()).format(value)
+            : value}
+        </MetricText>
+      </Box>
+      {hint ? (
+        <Text size="small" color="color.text.subtlest">
+          {hint}
         </Text>
-        <Heading size="medium" as="span">
-          {value}
-        </Heading>
-        {hint ? (
-          <Text size="small" color="color.text.subtlest">
-            {hint}
-          </Text>
-        ) : null}
-      </Stack>
+      ) : null}
     </MetricTile>
   );
 }
@@ -428,54 +420,100 @@ export function Metric({ label, value, hint }: { label: string; value: ReactNode
  * keeps the last valid value, which used to be the only feedback: E2E phase 0 finding 3).
  */
 export function DateField({
+  label,
+  required = false,
   id,
   value,
   onChange,
   describedBy,
+  error,
+  onInvalidChange,
 }: {
+  label: string;
+  required?: boolean;
   id?: string;
   value: string;
   onChange: (iso: string) => void;
   describedBy?: string;
+  error?: string;
+  onInvalidChange?: (invalid: boolean) => void;
 }) {
   const locale = getFormatLocale();
   const errorId = `${useId()}-error`;
   const [invalid, setInvalid] = useState(false);
-  // The raw input text is read when the user leaves the field or presses Enter.
-  const check = (target: EventTarget | null) => {
-    if (target instanceof HTMLInputElement) setInvalid(isInvalidDateText(target.value, locale));
-  };
+  // The ADS calendar button can receive focus inside the picker. Capture the typed
+  // day before the combobox clears it on blur and keep rejected text available for correction.
+  const [typed, setTyped] = useState('');
+  function commit(text: string) {
+    if (!text.trim()) return true;
+    const iso = dateInputIso(text, locale);
+    setInvalid(!iso);
+    onInvalidChange?.(!iso);
+    if (!iso) return false;
+    setTyped('');
+    if (value !== iso) onChange(iso);
+    return true;
+  }
   return (
     <Stack space="space.050">
       <Box
-        onKeyDown={(e: KeyboardEvent) => {
-          if (e.key === 'Enter') check(e.target);
+        data-field-invalid={invalid || Boolean(error)}
+        onBlurCapture={(event: FocusEvent) => {
+          if (event.target instanceof HTMLInputElement && typed) commit(typed);
+        }}
+        onKeyDownCapture={(e: KeyboardEvent) => {
+          if (
+            e.key === 'Enter' &&
+            !e.nativeEvent.isComposing &&
+            e.target instanceof HTMLInputElement &&
+            typed &&
+            !commit(typed)
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
         }}
       >
         {/* Atlaskit shows its sample date 2/18/1993 when placeholder is omitted; the format hint stays in the helper text (aria-describedby). */}
-        {/* eslint-disable-next-line @atlaskit/design-system/no-placeholder */}
         <DatePicker
+          spacing="compact"
+          {...calendarText(label)}
+          isRequired={required}
           id={id}
           value={value}
+          selectProps={{
+            inputValue: typed,
+            onInputChange: (text: string, { action }: { action: string }) => {
+              if (action === 'input-change') {
+                setTyped(text);
+                if (!text || (invalid && dateInputIso(text, locale))) {
+                  setInvalid(false);
+                  onInvalidChange?.(false);
+                }
+              }
+              return text;
+            },
+          }}
           onChange={(iso) => {
+            setTyped('');
             setInvalid(false);
+            onInvalidChange?.(false);
             onChange(iso);
           }}
-          onBlur={(e: { target: EventTarget | null }) => check(e.target)}
           locale={locale}
           placeholder={datePlaceholder(locale)}
           formatDisplayLabel={(iso) => formatIsoDate(iso, locale)}
-          isInvalid={invalid}
-          aria-describedby={
-            [describedBy, invalid ? errorId : null].filter(Boolean).join(' ') || undefined
-          }
+          isInvalid={invalid || Boolean(error)}
+          aria-describedby={invalid || error ? errorId : describedBy}
           shouldShowCalendarButton
           parseInputValue={(text) => parseDateInput(text, locale) ?? new Date(NaN)}
         />
       </Box>
-      {invalid ? (
-        <Box id={errorId}>
-          <ErrorMessage>{dateError(locale)}</ErrorMessage>
+      {invalid || error ? (
+        <Box id={errorId} aria-live="polite">
+          <ErrorMessage iconLabel={t('message.error')}>
+            {invalid ? dateError(locale) : error}
+          </ErrorMessage>
         </Box>
       ) : null}
     </Stack>
@@ -486,21 +524,41 @@ export function ErrorState({
   title,
   message,
   retry,
+  retryRef,
+  retrying,
   headingLevel = 'h2',
 }: {
   title: string;
   message: string;
   retry: () => void;
+  retryRef?: Ref<HTMLButtonElement>;
+  retrying?: boolean;
   headingLevel?: 'h1' | 'h2' | 'h3';
 }) {
   return (
     <SectionMessage
       appearance="error"
+      iconLabel={t('message.error')}
       title={title}
       headingLevel={headingLevel}
-      actions={<SectionMessageAction onClick={retry}>{t('ui.tryAgain')}</SectionMessageAction>}
+      actions={
+        retryRef ? undefined : (
+          <SectionMessageAction onClick={retry}>{t('ui.tryAgain')}</SectionMessageAction>
+        )
+      }
     >
-      <Text as="p">{message}</Text>
+      {retryRef ? (
+        <Stack space="space.100">
+          <Text as="p">{message}</Text>
+          <Box>
+            <ProgressButton ref={retryRef} onClick={retry} busy={retrying}>
+              {t('ui.tryAgain')}
+            </ProgressButton>
+          </Box>
+        </Stack>
+      ) : (
+        <Text as="p">{message}</Text>
+      )}
     </SectionMessage>
   );
 }
@@ -514,7 +572,7 @@ const PILL_APPEARANCE = {
   discovery: 'discovery',
 } as const;
 
-const pillSlotStyles = xcss({ display: 'inline-flex', flexShrink: 0 });
+const pillSlotStyles = cssMap({ root: { display: 'inline-flex', flexShrink: 0 } });
 
 /** Small status badge. Always an Atlaskit Lozenge; tone maps onto its appearance. */
 export function Pill({
@@ -525,29 +583,49 @@ export function Pill({
   children: ReactNode;
 }) {
   return (
-    <Box as="span" xcss={pillSlotStyles}>
+    <Box as="span" xcss={pillSlotStyles.root}>
       <Lozenge appearance={PILL_APPEARANCE[tone]}>{children}</Lozenge>
     </Box>
   );
 }
 
-/**
- * Inline text link that acts on the page (navigate, open a drawer). The new ADS Button has no
- * link appearance, so this uses the standard Button's `link` appearance.
- */
+/** Local navigation uses a button so Enter and Space work without an artificial URL. */
 export function LinkButton({
   onClick,
+  ariaLabel,
   isDisabled = false,
   children,
+  opensDetails = false,
+  entityId,
+  current,
 }: {
   onClick: () => void;
+  ariaLabel?: string;
   isDisabled?: boolean;
   children: ReactNode;
+  opensDetails?: boolean;
+  entityId?: string;
+  current?: boolean;
 }) {
   return (
-    <LinkStyleButton appearance="link" spacing="none" isDisabled={isDisabled} onClick={onClick}>
-      {children}
-    </LinkStyleButton>
+    <Button
+      appearance="subtle"
+      spacing="compact"
+      isDisabled={isDisabled}
+      onClick={onClick}
+      aria-label={ariaLabel}
+      data-ar-entity={entityId}
+      aria-current={current || undefined}
+      iconAfter={opensDetails && !entityId ? ChevronRightIcon : undefined}
+    >
+      {entityId ? (
+        <Text color="color.link" weight="medium">
+          {children}
+        </Text>
+      ) : (
+        children
+      )}
+    </Button>
   );
 }
 
@@ -569,13 +647,13 @@ export function Subtle({
   );
 }
 
-const noWrapStyles = xcss({ whiteSpace: 'nowrap' });
-const wrapAnywhereStyles = xcss({ overflowWrap: 'anywhere' });
+const noWrapStyles = cssMap({ root: { whiteSpace: 'nowrap' } });
+const wrapAnywhereStyles = cssMap({ root: { overflowWrap: 'anywhere' } });
 
 /** Keeps dates and short identifiers on one line inside table cells. */
 export function NoWrap({ children }: { children: ReactNode }) {
   return (
-    <Box as="span" xcss={noWrapStyles}>
+    <Box as="span" xcss={noWrapStyles.root}>
       {children}
     </Box>
   );
@@ -584,26 +662,30 @@ export function NoWrap({ children }: { children: ReactNode }) {
 /** Lets long paths and hashes break anywhere instead of widening a table column. */
 export function WrapAnywhere({ children }: { children: ReactNode }) {
   return (
-    <Box as="span" xcss={wrapAnywhereStyles}>
+    <Box as="span" xcss={wrapAnywhereStyles.root}>
       {children}
     </Box>
   );
 }
 
-const listStyles = xcss({ listStyle: 'none', margin: 'space.0', padding: 'space.0' });
-const listItemStyles = xcss({
-  paddingBlock: 'space.075',
-  borderBlockEndWidth: 'border.width',
-  borderBlockEndStyle: 'solid',
-  borderBlockEndColor: 'color.border',
-  ':last-child': { borderBlockEndStyle: 'none' },
+const listStyles = cssMap({
+  root: { listStyle: 'none', margin: token('space.0'), padding: token('space.0') },
 });
-const looseListItemStyles = xcss({ paddingBlock: 'space.150' });
+const listItemStyles = compiledCssMap({
+  root: {
+    paddingBlock: token('space.075'),
+    borderBlockEndWidth: token('border.width'),
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: token('color.border'),
+    '&:last-child': { borderBlockEndStyle: 'none' },
+  },
+});
+const looseListItemStyles = cssMap({ root: { paddingBlock: token('space.150') } });
 
 /** Unstyled list on dividers (ADS Stack + Box). */
 export function DividedList({ children }: { children: ReactNode }) {
   return (
-    <Stack as="ul" xcss={listStyles}>
+    <Stack as="ul" xcss={listStyles.root}>
       {children}
     </Stack>
   );
@@ -618,7 +700,7 @@ export function DividedListItem({
   loose?: boolean;
 }) {
   return (
-    <Box as="li" xcss={[listItemStyles, loose && looseListItemStyles]}>
+    <Box as="li" xcss={cx(listItemStyles.root, loose && looseListItemStyles.root)}>
       {loose ? (
         <Stack space="space.050">{children}</Stack>
       ) : (
@@ -633,7 +715,7 @@ export function DividedListItem({
 /** Indented "↳ path" lines explaining how access is granted. */
 export function PathList({ paths }: { paths: string[] }) {
   return (
-    <Stack as="ul" xcss={listStyles} space="space.025">
+    <Stack as="ul" xcss={listStyles.root} space="space.025">
       {paths.map((path, i) => (
         <Box as="li" key={i}>
           <Text color="color.text.subtlest">↳ </Text>
@@ -641,6 +723,20 @@ export function PathList({ paths }: { paths: string[] }) {
         </Box>
       ))}
     </Stack>
+  );
+}
+
+export function focusInvalidField(input?: HTMLElement | null) {
+  input?.focus();
+  // Native focus can leave a wrapped label above the drawer's scroll boundary.
+  input?.closest('[data-form-field]')?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+}
+
+export function RequiredLegend() {
+  return (
+    <Text as="p" color="color.text.subtle">
+      {t('form.requiredLegend')} <RequiredAsterisk />
+    </Text>
   );
 }
 
@@ -660,7 +756,7 @@ export function FormField({
   const id = useId();
   const helperId = `${id}-helper`;
   return (
-    <Stack space="space.050">
+    <Stack space="space.050" data-form-field="">
       <Label htmlFor={id}>{label}</Label>
       {children(id, helperId)}
       {helper ? (
@@ -672,16 +768,19 @@ export function FormField({
   );
 }
 
-const toggleRowStyles = xcss({
-  whiteSpace: 'nowrap',
-  // ADS Toggle insets its track; pull it back so it lines up with the fields.
-  marginInlineStart: 'space.negative.075',
+const toggleRowStyles = cssMap({
+  switch: { display: 'flex', flexShrink: 0 },
+  root: {
+    minWidth: '0',
+    overflowWrap: 'anywhere',
+    // ADS Toggle insets its track; pull it back so it lines up with the fields.
+    marginInlineStart: token('space.negative.075'),
+  },
 });
 
 /**
  * The one on/off setting control: ADS Toggle with the setting name as regular body text beside it
- * and optional helper text below. The accessible name comes from the Toggle's `label`. (ADS Text
- * cannot render a <label>, so clicking the text does not flip the switch.)
+ * and optional helper text below. The accessible name comes from the Toggle's `label`. The visible label also activates the control.
  */
 export function ToggleField({
   label,
@@ -699,19 +798,27 @@ export function ToggleField({
   const id = useId();
   return (
     <Stack>
-      <Box xcss={toggleRowStyles}>
+      <Box xcss={toggleRowStyles.root}>
         <Inline space="space.100" alignBlock="center">
-          <Toggle
-            id={id}
-            label={label}
-            isChecked={isChecked}
-            isDisabled={isDisabled}
-            onChange={(event) => onChange(event.target.checked)}
-          />
-          <Text>{label}</Text>
+          <Box xcss={toggleRowStyles.switch}>
+            <Toggle
+              id={id}
+              descriptionId={helper ? id + '-helper' : undefined}
+              isChecked={isChecked}
+              isDisabled={isDisabled}
+              onChange={(event) => onChange(event.target.checked)}
+            />
+          </Box>
+          <Label id={id + '-toggle-label'} htmlFor={id}>
+            <Text>{label}</Text>
+          </Label>
         </Inline>
       </Box>
-      {helper ? <HelperMessage>{helper}</HelperMessage> : null}
+      {helper ? (
+        <Box id={id + '-helper'}>
+          <HelperMessage>{helper}</HelperMessage>
+        </Box>
+      ) : null}
     </Stack>
   );
 }
@@ -731,22 +838,28 @@ export function RadioField({ label, children }: { label: string; children: React
   );
 }
 
-const detailsStyles = xcss({
-  display: 'grid',
-  gridTemplateColumns: 'minmax(0, auto) minmax(0, 1fr)',
-  rowGap: 'space.100',
-  columnGap: 'space.150',
-  margin: 'space.0',
-  padding: 'space.0',
-  maxWidth: '35rem',
+const detailsStyles = cssMap({
+  root: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, auto) minmax(0, 1fr)',
+    rowGap: token('space.100'),
+    columnGap: token('space.150'),
+    margin: token('space.0'),
+    padding: token('space.0'),
+    maxWidth: '35rem',
+  },
 });
-const detailTermStyles = xcss({ margin: 'space.0' });
-const detailValueStyles = xcss({ margin: 'space.0', overflowWrap: 'anywhere', minWidth: '0' });
+const detailTermStyles = cssMap({
+  root: { margin: token('space.0'), minWidth: '0', overflowWrap: 'anywhere' },
+});
+const detailValueStyles = cssMap({
+  root: { margin: token('space.0'), overflowWrap: 'anywhere', minWidth: '0' },
+});
 
 /** Definition list (ADS Grid of term / value pairs, no nested cards). */
 export function Details({ rows }: { rows: Array<[string, ReactNode]> }) {
   return (
-    <Box as="dl" xcss={detailsStyles}>
+    <Box as="dl" data-ar-details="" xcss={detailsStyles.root}>
       {rows.map(([term, value]) => (
         <DetailsRow key={term} term={term} value={value} />
       ))}
@@ -757,10 +870,10 @@ export function Details({ rows }: { rows: Array<[string, ReactNode]> }) {
 function DetailsRow({ term, value }: { term: string; value: ReactNode }) {
   return (
     <>
-      <Box as="dt" xcss={detailTermStyles}>
+      <Box as="dt" xcss={detailTermStyles.root}>
         <Text color="color.text.subtle">{term}</Text>
       </Box>
-      <Box as="dd" xcss={detailValueStyles}>
+      <Box as="dd" xcss={detailValueStyles.root}>
         {value}
       </Box>
     </>
@@ -770,7 +883,7 @@ function DetailsRow({ term, value }: { term: string; value: ReactNode }) {
 /** Toolbar row above tables: search, filters, actions. Wraps on narrow screens. */
 export function FilterBar({ children }: { children: ReactNode }) {
   return (
-    <Inline space="space.150" alignBlock="center" shouldWrap>
+    <Inline space="space.150" alignBlock="end" shouldWrap>
       {children}
     </Inline>
   );
@@ -795,39 +908,41 @@ export function FilterControl({
   return <div className={FILTER_SIZE_CLASS[size]}>{children}</div>;
 }
 
-/**
- * The one Select for filter bars: compact, labelled for screen readers, and its menu is fixed so it
- * is never clipped by the scrolling page. No placeholder: every option list has a value for "none".
- */
 export function FilterSelect<T extends { label: string; value: string | number }>({
   label,
   options,
   value,
   onChange,
   size = 'medium',
-  isSearchable = false,
   inputId,
+  externalLabel = false,
+  isDisabled,
 }: {
   label: string;
   options: T[];
   value: T | null | undefined;
   onChange: (option: T | null) => void;
   size?: FilterSize;
-  isSearchable?: boolean;
   inputId?: string;
+  externalLabel?: boolean;
+  isDisabled?: boolean;
 }) {
+  const generated = useId();
+  const id = inputId ?? generated;
   return (
     <FilterControl size={size}>
-      <Select<T>
-        inputId={inputId}
-        aria-label={label}
-        options={options}
-        value={value ?? null}
-        onChange={(option) => onChange((option as T | null) ?? null)}
-        spacing="compact"
-        isSearchable={isSearchable}
-        menuPosition="fixed"
-      />
+      <Stack space="space.050">
+        {!externalLabel && <Label htmlFor={id}>{label}</Label>}
+        <OptionPicker<T>
+          aria-label={label}
+          inputId={id}
+          isDisabled={isDisabled}
+
+          options={options}
+          value={value ?? null}
+          onChange={(option) => onChange((option as T | null) ?? null)}
+        />
+      </Stack>
     </FilterControl>
   );
 }
@@ -837,13 +952,15 @@ export function AdvancedBadge() {
   return <Pill tone="discovery">{t('planGate.badge')}</Pill>;
 }
 
-const planNoteStyles = xcss({
-  paddingBlock: 'space.100',
-  paddingInline: 'space.150',
-  borderWidth: 'border.width',
-  borderStyle: 'dashed',
-  borderColor: 'color.border',
-  borderRadius: 'radius.large',
+const planNoteStyles = cssMap({
+  root: {
+    paddingBlock: token('space.100'),
+    paddingInline: token('space.150'),
+    borderWidth: token('border.width'),
+    borderStyle: 'dashed',
+    borderColor: token('color.border'),
+    borderRadius: token('radius.large'),
+  },
 });
 
 /**
@@ -852,7 +969,7 @@ const planNoteStyles = xcss({
  */
 export function PlanNote({ benefit }: { benefit: string }) {
   return (
-    <Box xcss={planNoteStyles} role="note">
+    <Box xcss={planNoteStyles.root} role="note">
       <Inline space="space.100" alignBlock="center" shouldWrap>
         <LockIcon label="" size="small" color="currentColor" />
         <AdvancedBadge />
@@ -864,11 +981,13 @@ export function PlanNote({ benefit }: { benefit: string }) {
   );
 }
 
-const planSampleStyles = xcss({ position: 'relative' });
-const planCaptionStyles = xcss({
-  position: 'absolute',
-  insetBlockStart: 'space.0',
-  insetInlineEnd: 'space.0',
+const planSampleStyles = cssMap({ root: { position: 'relative' } });
+const planCaptionStyles = cssMap({
+  root: {
+    position: 'absolute',
+    insetBlockStart: token('space.0'),
+    insetInlineEnd: token('space.0'),
+  },
 });
 
 /**
@@ -889,12 +1008,12 @@ export function PlanGate({
   return (
     <Stack space="space.100">
       {children ? (
-        <Box xcss={planSampleStyles}>
+        <Box xcss={planSampleStyles.root}>
           {/* Layout glue (styles.css): fixed-height, faded, non-interactive preview. */}
           <div className="plan-gate-preview" aria-hidden="true">
             {children}
           </div>
-          <Box as="span" xcss={planCaptionStyles} aria-hidden="true">
+          <Box as="span" xcss={planCaptionStyles.root} aria-hidden="true">
             <Text size="small" color="color.text.subtlest">
               {t('planGate.sample')}
             </Text>

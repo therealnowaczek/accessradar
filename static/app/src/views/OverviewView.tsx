@@ -1,8 +1,9 @@
+import { ProgressIconButton, ProgressButton } from '../ProgressButton';
 import { t } from '../i18n';
 import EmptyState from '@atlaskit/empty-state';
 import { useState } from 'react';
 import { Box, Stack, Text } from '@atlaskit/primitives';
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button from '@atlaskit/button/default/button';
 import DynamicTable from '../Table';
 import RefreshIcon from '@atlaskit/icon/core/refresh';
 import SectionMessage from '@atlaskit/section-message';
@@ -11,7 +12,7 @@ import { CoverageList, Section, SnapshotLozenge } from '../components';
 import { DigestCard, DigestSectionPhantom } from './DigestCard';
 import { ReviewPrompt } from './ReviewPrompt';
 import { useCall } from '../data';
-import { LevelDrawer, DrawerBody, type DrawerLevel } from '../Drawer';
+import { LevelSidePanel, DrawerBody, type DrawerLevel } from '../Drawer';
 import { formatLocal, relative, getFormatLocale } from '../format';
 import { navItem, type ViewId } from '../routes';
 import {
@@ -96,22 +97,22 @@ export function OverviewView() {
       description={meta.description}
       actions={
         <>
-          <IconButton
+          <ProgressIconButton
             icon={RefreshIcon}
             label={t('getStarted.refresh')}
-            isLoading={refreshing}
+            busy={refreshing}
             onClick={() => void refresh()}
           />
           {/* No duplicate CTA: without a snapshot the empty state carries "Take snapshot now". */}
           {ov.data && !ov.data.snapshot && !active ? null : (
-            <Button
+            <ProgressButton
               appearance="primary"
-              isLoading={take.busy}
-              isDisabled={Boolean(active)}
+              busy={take.busy}
+              isDisabled={Boolean(active) || take.blocked}
               onClick={() => void take.run()}
             >
               {t('shared.takeSnapshotNow')}
-            </Button>
+            </ProgressButton>
           )}
         </>
       }
@@ -156,7 +157,7 @@ export function OverviewView() {
           <Section
             card
             title={t('overview.accessReviews')}
-            description={t('overview.periodicReviewsWithSignOffAnd')}
+            description={t('nav.reviews.description')}
             action={<Phantom width={112} height={32} />}
           >
             <MetricGridPhantom count={3} />
@@ -180,7 +181,7 @@ export function OverviewView() {
               </Text>
             ) : null}
             {r.partial ? (
-              <SectionMessage appearance="warning">
+              <SectionMessage appearance="warning" iconLabel={t('message.warning')}>
                 <Text as="p">{t('overview.someRelatedDataWasIncompleteThis')}</Text>
               </SectionMessage>
             ) : null}
@@ -214,25 +215,16 @@ export function OverviewView() {
     ]);
 
   return (
-    <PageFrame header={header} notice={staleNotice(ov, t('overview.overviewCouldNotRefresh'))}>
+    <PageFrame
+      header={header}
+      notice={staleNotice(ov, t('overview.overviewCouldNotRefresh')) ?? staleNotice(status)}
+    >
       <Stack space="space.300">
-        {d.reviewPrompt?.show ? <ReviewPrompt url={d.reviewPrompt.url} /> : null}
         {active ? <SnapshotProgress active={active} /> : null}
-        {(status.data?.alertCount ?? 0) > 0 ? (
-          <SectionMessage
-            appearance="warning"
-            title={t('overview.unreadChangeAlerts', { count: status.data?.alertCount ?? 0 })}
-            headingLevel="h2"
-          >
-            <Text as="p">
-              {t('overview.newAdminsAnonymousGrantsOrInactive')}{' '}
-              <LinkButton onClick={() => go('alerts')}>{t('overview.openAlerts')}</LinkButton>
-            </Text>
-          </SectionMessage>
-        ) : null}
         {status.data?.lastAttempt?.status === 'failed' && !active ? (
           <SectionMessage
             appearance="error"
+            iconLabel={t('message.error')}
             title={t('overview.snapshotFailed', { seq: status.data.lastAttempt.seq })}
             headingLevel="h2"
           >
@@ -240,6 +232,13 @@ export function OverviewView() {
               {status.data.lastAttempt.error ?? t('overview.theCollectorStoppedTryAgainCompleted')}
             </Text>
           </SectionMessage>
+        ) : null}
+        {(status.data?.alertCount ?? 0) > 0 ? (
+          <Box>
+            <Button appearance="subtle" onClick={() => go('alerts')}>
+              {t('overview.unreadChangeAlerts', { count: status.data?.alertCount ?? 0 })}
+            </Button>
+          </Box>
         ) : null}
         {!d.snapshot ? (
           active ? null : (
@@ -279,6 +278,12 @@ export function OverviewView() {
             {d.metrics ? (
               <MetricGrid>
                 <Metric
+                  overall
+                  label={t('overview.accessEntries')}
+                  value={d.metrics.accessEntries}
+                  hint={t('overview.whoSpacePermission')}
+                />
+                <Metric
                   label={t('campaigns.spaces')}
                   value={d.metrics.projects}
                   hint={t('overview.teamManagedCount', { count: d.metrics.teamManaged })}
@@ -300,11 +305,6 @@ export function OverviewView() {
                   label={t('overview.permissionGrants')}
                   value={d.metrics.grants}
                   hint={t('overview.schemeCount', { count: d.metrics.schemes })}
-                />
-                <Metric
-                  label={t('overview.accessEntries')}
-                  value={d.metrics.accessEntries}
-                  hint={t('overview.whoSpacePermission')}
                 />
               </MetricGrid>
             ) : null}
@@ -392,7 +392,7 @@ export function OverviewView() {
         <Section
           card
           title={t('overview.accessReviews')}
-          description={t('overview.periodicReviewsWithSignOffAnd')}
+          description={t('nav.reviews.description')}
           action={<Button onClick={() => go('reviews')}>{t('overview.openReviews')}</Button>}
         >
           {d.reviews.open || d.reviews.signed ? (
@@ -423,6 +423,7 @@ export function OverviewView() {
               {d.reviews.overdue.length ? (
                 <SectionMessage
                   appearance="warning"
+                  iconLabel={t('message.warning')}
                   title={t('overview.reviewsPastDue', { count: d.reviews.overdue.length })}
                   headingLevel="h3"
                 >
@@ -432,6 +433,7 @@ export function OverviewView() {
             </Stack>
           ) : d.snapshot ? (
             <EmptyState
+              headingLevel={2}
               headingSize="xsmall"
               header={t('overview.noReviewsYet')}
               description={t('overview.startAReviewOfTheLatest')}
@@ -459,8 +461,18 @@ export function OverviewView() {
             calls: d.usage.calls,
           })}
         </Text>
+        {d.reviewPrompt?.show &&
+        !refreshing &&
+        !ov.loading &&
+        !ov.error &&
+        !status.loading &&
+        !status.error &&
+        !active &&
+        status.data?.lastAttempt?.status !== 'failed' ? (
+          <ReviewPrompt url={d.reviewPrompt.url} />
+        ) : null}
       </Stack>
-      <LevelDrawer
+      <LevelSidePanel
         levels={drawer}
         onBack={() => setDrawer((l) => l.slice(0, -1))}
         onClose={() => setDrawer([])}

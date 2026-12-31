@@ -9,11 +9,46 @@ type Catalog = Partial<Record<MessageKey, string>>;
 /** Active catalog; English until a locale is loaded. */
 let catalog: Catalog = en;
 let plurals = new Intl.PluralRules('en-US');
+let numbers = new Intl.NumberFormat('en-US');
+
+// Only group quantities. Identifiers, dates, version numbers and labels stay verbatim.
+const quantities = new Set([
+  'anyone',
+  'batch',
+  'batches',
+  'budget',
+  'changed',
+  'closed',
+  'count',
+  'decided',
+  'done',
+  'elsewhere',
+  'exception',
+  'here',
+  'inactive',
+  'inconclusive',
+  'keep',
+  'loggedin',
+  'open',
+  'opened',
+  'reported',
+  'resolved',
+  'revoke',
+  'selected',
+  'shown',
+  'stillPresent',
+  'stored',
+  'total',
+  'tracked',
+  'used',
+  'verified',
+]);
 
 /** Swaps the active catalog (used by tests; a locale may omit keys). */
 export function setCatalog(next: Catalog, locale = 'en-US'): void {
   catalog = next;
   plurals = new Intl.PluralRules(locale);
+  numbers = new Intl.NumberFormat(locale);
 }
 
 const loaders: Record<Exclude<UiLocale, 'en-US'>, () => Promise<{ default: Catalog }>> = {
@@ -59,7 +94,7 @@ function plural(text: string, vars: Record<string, string | number>): string {
     for (const b of body.matchAll(/(=?\w+)\s*\{([^{}]*)\}/g)) branches.set(b[1]!, b[2]!);
     const chosen =
       branches.get(`=${n}`) ?? branches.get(plurals.select(n)) ?? branches.get('other') ?? '';
-    return chosen.replace(/#/g, String(n));
+    return chosen.replace(/#/g, Number.isInteger(n) ? numbers.format(n) : String(n));
   });
 }
 
@@ -71,9 +106,13 @@ function plural(text: string, vars: Record<string, string | number>): string {
 export function t(key: MessageKey, vars?: Record<string, string | number>): string {
   const text = catalog[key] ?? en[key] ?? key;
   if (!vars) return text;
-  return plural(text, vars).replace(/\{(\w+)\}/g, (match, name: string) =>
-    name in vars ? String(vars[name]) : match,
-  );
+  return plural(text, vars).replace(/\{(\w+)\}/g, (match, name: string) => {
+    if (!(name in vars)) return match;
+    const value = vars[name];
+    return typeof value === 'number' && Number.isInteger(value) && quantities.has(name)
+      ? numbers.format(value)
+      : String(value);
+  });
 }
 
 /** English source text, for tests and the translation step. */

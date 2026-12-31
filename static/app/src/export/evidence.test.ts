@@ -3,6 +3,7 @@ import type { Changes, ReviewDetail, Snapshot } from '../api';
 import { parseCsv } from './csv';
 import {
   changesCsv,
+  coverageOnlyCsv,
   changesMarkdown,
   matrixCsv,
   matrixMarkdown,
@@ -45,6 +46,23 @@ const project = {
 };
 
 describe('evidence exports', () => {
+  it('identifies the measured snapshot in coverage CSV without changing the table', () => {
+    const data = coverageOnlyCsv(
+      { ...snap, status: 'partial' },
+      [{ status: 'partial', area: 'group', target: 'Ops', reason: 'Unavailable' }],
+      null,
+      ctx,
+    );
+    expect(data).toContain('# Snapshot: #7 (partial)');
+    expect(data).toContain('# Captured at: 2026-10-09 10:00:00 UTC');
+    expect(data).toContain('# Engine version: 1.0.0');
+    expect(data).toContain('# Snapshot content hash (SHA-256): ' + snap.contentHash);
+    expect(parseCsv(data).filter((row) => !row[0].startsWith('#'))).toEqual([
+      ['status', 'area', 'target', 'reason'],
+      ['partial', 'group', 'Ops', 'Unavailable'],
+    ]);
+  });
+
   it('matrix CSV carries snapshot metadata and fixed columns', () => {
     const rows = parseCsv(
       matrixCsv(

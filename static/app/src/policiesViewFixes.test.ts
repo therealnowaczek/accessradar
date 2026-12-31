@@ -9,12 +9,11 @@ describe('PoliciesView E2E fixes', () => {
     // setX((prev) => ... e.currentTarget ...) runs after React cleared currentTarget.
     const updaters = src.match(/set[A-Z]\w*\(\(\w+\) =>[\s\S]*?\)\)?\}/g) ?? [];
     for (const u of updaters) expect(u).not.toMatch(/currentTarget|\.target\b/);
-    expect(src).toMatch(
-      /const value = e\.currentTarget\.value;\s*setW\(\(x\) => \(\{ \.\.\.x, projectKey: value/,
-    );
-    expect(src).toMatch(
-      /const value = e\.currentTarget\.value;\s*setW\(\(x\) => \(\{ \.\.\.x, issueType: value/,
-    );
+    // The shared field reads the event synchronously. Its parent only receives the string.
+    const input = readFileSync(new URL('./EditForm.tsx', import.meta.url), 'utf8');
+    expect(input).toContain('onChange={(event) => onChange(event.currentTarget.value)}');
+    expect(src).toContain('onChange={(projectKey) => setW({ ...w, projectKey })}');
+    expect(src).toContain('onChange={(issueType) => setW({ ...w, issueType })}');
   });
 
   it('guards the Why drawer and Why cell against a missing why or paths', () => {
@@ -34,8 +33,8 @@ describe('PoliciesView E2E fixes', () => {
   });
 
   it('shows a loading state on Evaluate now', () => {
-    expect(src).toContain(
-      '<Button isLoading={evaluating} isDisabled={evaluating} onClick={() => void evaluate()}>',
+    expect(src).toMatch(
+      /<ProgressButton\s+busy=\{evaluating\}\s+isDisabled=\{evaluating\}\s+onClick=\{\(\) => void evaluate\(\)\}\s*>/,
     );
   });
 });

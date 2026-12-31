@@ -5,16 +5,56 @@
 
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import { loadNotoFonts } from './fonts';
+import { loadFallbackFont, loadNotoFonts } from './fonts';
 
-// Approximate Helvetica advance widths (AFM, 1/1000 em) for wrap layout only.
-const W = [
-  278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
-  556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667,
-  611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
-  667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500,
-  222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
-];
+// Advance widths of the shipped Noto Sans weights, U+0020 to U+017F, in 1/1000 em.
+// Use a full em for CJK. The PDF operations are laid out before fonts are embedded.
+const advances = [
+  [
+    260, 269, 408, 646, 572, 831, 732, 225, 300, 300, 551, 572, 268, 322, 268, 372, 572, 572, 572,
+    572, 572, 572, 572, 572, 572, 572, 268, 268, 572, 572, 572, 434, 899, 639, 650, 632, 730, 556,
+    519, 728, 741, 339, 273, 619, 524, 907, 760, 781, 605, 781, 622, 549, 556, 731, 600, 930, 586,
+    566, 572, 329, 372, 329, 572, 444, 281, 561, 615, 480, 615, 564, 344, 615, 618, 258, 258, 534,
+    258, 935, 618, 605, 615, 615, 413, 479, 361, 618, 508, 786, 529, 510, 470, 380, 551, 380, 572,
+    1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000,
+    1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000,
+    1000, 260, 269, 572, 572, 572, 572, 551, 513, 580, 832, 357, 509, 572, 322, 832, 500, 428, 572,
+    350, 350, 281, 623, 655, 268, 225, 350, 376, 509, 745, 771, 781, 434, 639, 639, 639, 639, 639,
+    639, 881, 632, 556, 556, 556, 556, 339, 339, 339, 339, 730, 760, 781, 781, 781, 781, 781, 572,
+    781, 731, 731, 731, 731, 566, 605, 631, 561, 561, 561, 561, 561, 561, 864, 480, 564, 564, 564,
+    564, 258, 258, 258, 258, 605, 618, 605, 605, 605, 605, 605, 572, 605, 618, 618, 618, 618, 510,
+    615, 510, 639, 561, 639, 561, 639, 561, 632, 480, 632, 480, 632, 480, 632, 480, 730, 615, 730,
+    617, 556, 564, 556, 564, 556, 564, 556, 564, 556, 564, 728, 615, 728, 615, 728, 615, 728, 615,
+    741, 618, 741, 618, 339, 258, 339, 258, 339, 258, 339, 258, 339, 258, 612, 516, 273, 258, 619,
+    534, 534, 524, 258, 524, 258, 524, 258, 524, 268, 524, 258, 760, 618, 760, 618, 760, 618, 688,
+    760, 618, 781, 605, 781, 605, 781, 605, 928, 946, 622, 413, 622, 413, 622, 413, 549, 479, 549,
+    479, 549, 479, 549, 479, 556, 361, 556, 361, 556, 361, 731, 618, 731, 618, 731, 618, 731, 618,
+    731, 618, 731, 618, 930, 786, 566, 510, 566, 572, 470, 572, 470, 572, 470, 326,
+  ],
+  [
+    260, 286, 472, 646, 572, 901, 750, 266, 339, 339, 545, 572, 285, 322, 285, 413, 572, 572, 572,
+    572, 572, 572, 572, 572, 572, 572, 285, 285, 572, 572, 572, 477, 897, 690, 672, 637, 740, 560,
+    549, 724, 765, 389, 331, 664, 565, 943, 813, 796, 628, 796, 660, 551, 579, 756, 650, 967, 667,
+    624, 579, 331, 413, 331, 572, 411, 362, 604, 633, 514, 633, 591, 387, 633, 657, 305, 305, 620,
+    305, 982, 657, 619, 633, 633, 454, 497, 434, 657, 569, 856, 578, 569, 488, 394, 551, 394, 572,
+    1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000,
+    1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000,
+    1000, 260, 286, 572, 572, 572, 572, 551, 486, 607, 832, 383, 615, 572, 322, 832, 500, 428, 572,
+    379, 379, 362, 660, 655, 285, 205, 379, 388, 615, 830, 874, 845, 477, 690, 690, 690, 690, 690,
+    690, 952, 637, 560, 560, 560, 560, 389, 389, 389, 389, 740, 813, 796, 796, 796, 796, 796, 572,
+    796, 756, 756, 756, 756, 624, 628, 711, 604, 604, 604, 604, 604, 604, 917, 514, 591, 591, 591,
+    591, 305, 305, 305, 305, 619, 657, 619, 619, 619, 619, 619, 572, 619, 657, 657, 657, 657, 569,
+    633, 569, 690, 604, 690, 604, 690, 604, 637, 514, 637, 514, 637, 514, 637, 514, 740, 633, 740,
+    649, 560, 591, 560, 591, 560, 591, 560, 591, 560, 591, 724, 633, 724, 633, 724, 633, 724, 633,
+    765, 657, 765, 657, 389, 305, 389, 305, 389, 305, 389, 305, 389, 305, 720, 610, 331, 305, 664,
+    620, 620, 565, 305, 565, 305, 565, 305, 565, 362, 565, 305, 813, 657, 813, 657, 813, 657, 770,
+    813, 657, 796, 619, 796, 619, 796, 619, 973, 978, 660, 454, 660, 454, 660, 454, 551, 497, 551,
+    497, 551, 497, 551, 497, 579, 434, 579, 434, 579, 434, 756, 657, 756, 657, 756, 657, 756, 657,
+    756, 657, 756, 657, 967, 856, 624, 569, 624, 579, 488, 579, 488, 579, 488, 383,
+  ],
+] as const;
+const eastAsian =
+  /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7ff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u{20000}-\u{323af}]/u;
 
 /** Punctuation / symbol normalisations; letters (incl. Polish) are kept as-is for Noto Sans. */
 const MAP: Record<string, string> = {
@@ -49,26 +89,31 @@ export function pdfSafe(text: string): string {
 export function textWidth(text: string, size: number, bold = false): number {
   let w = 0;
   for (const ch of text) {
-    const c = ch.charCodeAt(0);
-    w += c >= 32 && c <= 126 ? W[c - 32] : 556;
+    const code = ch.codePointAt(0)!;
+    w += advances[bold ? 1 : 0][code - 32] ?? 1000;
   }
-  return (w * size * (bold ? 1.06 : 1)) / 1000;
+  return (w * size) / 1000;
 }
 
-/** Greedy word wrap; very long words are hard-broken. */
+/** Wrap long values in a single pass, keeping surrogate pairs intact. */
 export function wrap(text: string, width: number, size: number, bold = false): string[] {
   const words = pdfSafe(text).split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let line = '';
-  const push = (w: string) => {
-    let rest = w;
-    while (textWidth(rest, size, bold) > width && rest.length > 1) {
-      let n = rest.length - 1;
-      while (n > 1 && textWidth(rest.slice(0, n), size, bold) > width) n--;
-      lines.push(rest.slice(0, n));
-      rest = rest.slice(n);
+  const push = (word: string) => {
+    let run = '',
+      used = 0;
+    for (const char of word) {
+      const advance = textWidth(char, size, bold);
+      if (run && used + advance > width) {
+        lines.push(run);
+        run = '';
+        used = 0;
+      }
+      run += char;
+      used += advance;
     }
-    return rest;
+    return run;
   };
   for (const word of words) {
     const candidate = line ? `${line} ${word}` : word;
@@ -96,17 +141,40 @@ type Op =
   | { t: 'text'; x: number; y: number; s: string; size: number; bold: boolean; gray: number }
   | { t: 'line'; x1: number; y1: number; x2: number; y2: number; gray: number; width: number };
 
-function drawable(font: PDFFont, s: string): string {
-  let out = '';
-  for (const ch of s) {
-    try {
-      font.widthOfTextAtSize(ch, 10);
-      out += ch;
-    } catch {
-      out += '?';
+type FontFace = { font: PDFFont; glyphs: Set<number> };
+const face = (font: PDFFont): FontFace => ({ font, glyphs: new Set(font.getCharacterSet()) });
+
+function drawLine(
+  page: PDFPage,
+  op: Extract<Op, { t: 'text' }>,
+  primary: FontFace,
+  fallback?: FontFace,
+) {
+  let x = op.x;
+  let current = primary;
+  let run = '';
+  const flush = () => {
+    if (!run) return;
+    const { font } = current;
+    const gray = Math.min(1, Math.max(0, op.gray));
+    page.drawText(run, { x, y: op.y, size: op.size, font, color: rgb(gray, gray, gray) });
+    x += font.widthOfTextAtSize(run, op.size);
+    run = '';
+  };
+  for (const ch of op.s) {
+    const code = ch.codePointAt(0)!;
+    const next = primary.glyphs.has(code)
+      ? primary
+      : fallback?.glyphs.has(code)
+        ? fallback
+        : primary;
+    if (next !== current) {
+      flush();
+      current = next;
     }
+    run += next.glyphs.has(code) ? ch : '?';
   }
-  return out;
+  flush();
 }
 
 export class PdfDoc {
@@ -142,6 +210,7 @@ export class PdfDoc {
   title(text: string, subtitle?: string) {
     this.ensure(60);
     for (const l of wrap(text, this.contentW, 20, true)) {
+      this.ensure(24);
       this.y -= 24;
       this.text(M, this.y, l, 20, true);
     }
@@ -178,7 +247,10 @@ export class PdfDoc {
       this.y -= 13;
       this.text(M, this.y, k, 9.5, true, 0.25);
       lines.forEach((l, i) => {
-        if (i) this.y -= 12.5;
+        if (i) {
+          this.ensure(12.5);
+          this.y -= 12.5;
+        }
         this.text(M + keyW, this.y, l, 9.5);
       });
       this.y -= 3;
@@ -207,23 +279,37 @@ export class PdfDoc {
     header();
     for (const row of rows) {
       const cells = row.map((v, i) => wrap(v ?? '', widths[i] - 2 * pad, size));
-      const h = Math.max(1, ...cells.map((c) => c.length)) * lh + 2 * pad;
-      if (this.y - h < M + 20) {
+      const count = Math.max(1, ...cells.map((c) => c.length));
+      const height = count * lh + 2 * pad;
+      const available = () => Math.floor((this.y - M - 20 - 2 * pad) / lh);
+      if (this.y - height < M + 20 && height < PAGE_H - 2 * M - 70) {
         this.newPage();
         header();
       }
-      let x = M;
-      cells.forEach((lines, i) => {
-        lines.forEach((l, j) => this.text(x + pad, this.y - pad - (j + 1) * lh + 2.5, l, size));
-        x += widths[i];
-      });
-      this.y -= h;
-      this.line(M, this.y, PAGE_W - M, this.y);
+      // A single path or justification may be taller than an entire page.
+      // Continue the same row under the repeated table header instead of clipping it.
+      for (let offset = 0; offset < count;) {
+        if (available() < 1) {
+          this.newPage();
+          header();
+        }
+        const take = Math.min(count - offset, available());
+        let x = M;
+        cells.forEach((lines, i) => {
+          lines
+            .slice(offset, offset + take)
+            .forEach((l, j) => this.text(x + pad, this.y - pad - (j + 1) * lh + 2.5, l, size));
+          x += widths[i];
+        });
+        this.y -= take * lh + 2 * pad;
+        this.line(M, this.y, PAGE_W - M, this.y);
+        offset += take;
+      }
     }
     this.y -= 6;
   }
 
-  private paint(page: PDFPage, ops: Op[], f1: PDFFont, f2: PDFFont) {
+  private paint(page: PDFPage, ops: Op[], f1: FontFace, f2: FontFace, fallback?: FontFace) {
     for (const op of ops) {
       if (op.t === 'line') {
         page.drawLine({
@@ -234,15 +320,7 @@ export class PdfDoc {
         });
         continue;
       }
-      const font = op.bold ? f2 : f1;
-      const g = Math.min(1, Math.max(0, op.gray));
-      page.drawText(drawable(font, op.s), {
-        x: op.x,
-        y: op.y,
-        size: op.size,
-        font,
-        color: rgb(g, g, g),
-      });
+      drawLine(page, op, op.bold ? f2 : f1, fallback);
     }
   }
 
@@ -251,19 +329,31 @@ export class PdfDoc {
     const pdf = await PDFDocument.create();
     pdf.registerFontkit(fontkit);
     const { regular, bold } = await loadNotoFonts();
-    const f1 = await pdf.embedFont(regular, { subset: true });
-    const f2 = await pdf.embedFont(bold, { subset: true });
+    const embed = async (bytes: Uint8Array) => face(await pdf.embedFont(bytes, { subset: true }));
+    const f1 = await embed(regular),
+      f2 = await embed(bold);
+    const needsCjk =
+      eastAsian.test(this.footer) ||
+      this.pages.some((ops) => ops.some((op) => op.t === 'text' && eastAsian.test(op.s)));
+    const fallback = needsCjk ? await embed(await loadFallbackFont()) : undefined;
     const n = this.pages.length;
     this.pages.forEach((ops, i) => {
       const page = pdf.addPage([PAGE_W, PAGE_H]);
-      this.paint(page, ops, f1, f2);
-      page.drawText(drawable(f1, `${this.footer}  |  Page ${i + 1} of ${n}`), {
-        x: M,
-        y: M - 14,
-        size: 8,
-        font: f1,
-        color: rgb(0.45, 0.45, 0.45),
-      });
+      this.paint(page, ops, f1, f2, fallback);
+      drawLine(
+        page,
+        {
+          t: 'text',
+          x: M,
+          y: M - 14,
+          s: `${this.footer}  |  Page ${i + 1} of ${n}`,
+          size: 8,
+          bold: false,
+          gray: 0.45,
+        },
+        f1,
+        fallback,
+      );
     });
     return pdf.save();
   }

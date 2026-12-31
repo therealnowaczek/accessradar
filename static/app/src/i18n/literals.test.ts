@@ -7,7 +7,7 @@ import { matrixCsv, matrixMarkdown } from '../export/evidence';
 import { permissionLabel, permissionLabelEn } from '../format';
 import { en } from './en';
 import { setCatalog, t, UI_LOCALES, type MessageKey } from './index';
-import { matchTemplate, templateParts, trPath, trServer } from './server';
+import { matchTemplate, templateParts, translatedError, trPath, trServer } from './server';
 
 const SRC = join(__dirname, '..');
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)(?=\s*[,}])/g)].map((m) => m[1]).sort();
@@ -116,6 +116,14 @@ describe('server text translation (fr-FR)', () => {
   afterEach(() => setCatalog(en));
 
   const useFrench = async () => setCatalog((await load('fr-FR')) as never, 'fr-FR');
+
+  it.each(UI_LOCALES)('hides resolver diagnostics in %s', async (locale) => {
+    if (locale !== 'en-US') setCatalog((await load(locale)) as never, locale);
+    const failure = 'Something went wrong: Failed to execute migration with name v023_rate_usage';
+    expect(translatedError(failure)).toBe(t('api.somethingWentWrong'));
+    expect(trServer(failure)).toBe(t('api.somethingWentWrong'));
+    expect(translatedError('Invalid snapshot')).toBe(t('server.invalidSnapshot'));
+  });
 
   it('translates exact texts and falls back to the original for unknown text', async () => {
     await useFrench();

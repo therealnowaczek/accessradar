@@ -1,6 +1,7 @@
+import { ProgressButton } from '../ProgressButton';
 import { t } from '../i18n';
 import { useState } from 'react';
-import Button from '@atlaskit/button/new';
+import Button from '@atlaskit/button/default/button';
 import { Code } from '@atlaskit/code';
 import { Inline, Stack, Text } from '@atlaskit/primitives';
 import SectionMessage from '@atlaskit/section-message';
@@ -89,13 +90,13 @@ export function SpikePanel() {
             >
               Simulate access change
             </Button>
-            <Button appearance="primary" isLoading={busy} onClick={run}>
+            <ProgressButton appearance="primary" busy={busy} onClick={run}>
               {t('spikePanel.runProbes')}
-            </Button>
+            </ProgressButton>
           </Inline>
         }
       />
-      <SectionMessage appearance="discovery">
+      <SectionMessage appearance="discovery" iconLabel={t('message.discovery')}>
         <Text as="p">
           Visible because <Code>{t('spikePanel.accessradarSpike1')}</Code>. Results contain status
           codes and counts only, no user data.

@@ -1,6 +1,6 @@
 /**
- * R-9.3 (layout standard): a drawer's primary action stays disabled until the form holds a
- * valid change. Pure rules so they can be unit tested without rendering the views.
+ * R-9.3 keeps unchanged settings disabled. New forms allow a validation attempt
+ * and use these rules before sending any preview or save request.
  */
 
 /** Longest campaign or review name (database column `name VARCHAR(200)`). */
@@ -36,7 +36,7 @@ export function canStartReview(f: {
   return (
     Boolean(f.name.trim()) &&
     f.name.length <= NAME_MAX_LENGTH &&
-    (f.scope === 'site' || f.selected > 0)
+    (f.scope === 'site' || (f.selected > 0 && f.selected <= 500))
   );
 }
 

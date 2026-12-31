@@ -1,10 +1,11 @@
+import { Box } from '@atlaskit/primitives/compiled/box';
+import { cssMap } from '@atlaskit/css';
 import type { ReactNode } from 'react';
-import { Box, Grid, Inline, Stack, xcss } from '@atlaskit/primitives';
+import { Grid, Inline, Stack } from '@atlaskit/primitives';
 import Skeleton from '@atlaskit/skeleton';
 import { t } from './i18n';
 import { token } from '@atlaskit/tokens';
-import { AdminNav } from './AdminNav';
-import type { ViewId } from './routes';
+import { NAV } from './routes';
 import {
   Details,
   FilterBar,
@@ -14,6 +15,10 @@ import {
   PageHeader,
   SplitLayout,
 } from './ui';
+
+const boxSpacing = cssMap({
+  compactPanel: { padding: token('space.150') },
+});
 
 /*
  * First-load skeletons (Radrly layout standard, chapter 10). A skeleton renders the real frame
@@ -84,15 +89,18 @@ export function MetricGridPhantom({
   );
 }
 
-const controlStyles = xcss({ width: '15rem', maxWidth: '100%' });
+const controlStyles = cssMap({ root: { width: '15rem', maxWidth: '100%' } });
 
 /** Filter bar with placeholder controls (ADS Select / Textfield height). */
 export function FilterBarPhantom({ controls = 2 }: { controls?: number }) {
   return (
     <FilterBar>
       {Array.from({ length: controls }, (_, i) => (
-        <Box key={i} xcss={controlStyles}>
-          <Phantom height={32} />
+        <Box key={i} xcss={controlStyles.root}>
+          <Stack space="space.050">
+            <Phantom height={16} width={110} />
+            <Phantom height={32} />
+          </Stack>
         </Box>
       ))}
     </FilterBar>
@@ -114,15 +122,15 @@ export function HeadingPhantom({ description = true }: { description?: boolean }
   );
 }
 
-const growStyles = xcss({ flexGrow: 1 });
-const appHeaderStyles = xcss({ paddingBlock: 'space.300' });
+const growStyles = cssMap({ root: { flexGrow: 1 } });
+const appHeaderStyles = cssMap({ root: { paddingBlock: token('space.300') } });
 
 /** Avatar and name line (SubjectCell) while a person loads. */
 export function SubjectPhantom() {
   return (
     <Inline space="space.150" alignBlock="center">
       <Phantom width={32} height={32} radius="full" />
-      <Box xcss={growStyles}>
+      <Box xcss={growStyles.root}>
         <Phantom width="40%" />
       </Box>
     </Inline>
@@ -153,7 +161,7 @@ export function AppPhantom() {
     <PageFrame
       header={
         <header className="page-header">
-          <Box xcss={appHeaderStyles} aria-hidden="true">
+          <Box xcss={appHeaderStyles.root} aria-hidden="true">
             <Stack space="space.150">
               <Phantom width={220} height={28} />
               <Phantom width={360} />
@@ -168,17 +176,33 @@ export function AppPhantom() {
 }
 
 /** Admin page while its screen chunk loads: the real split layout, title and description. */
-export function AdminPhantom({
-  view,
-  title,
-  description,
-}: {
-  view: ViewId;
-  title: string;
-  description: string;
-}) {
+export function AdminPhantom({ title, description }: { title: string; description: string }) {
   return (
-    <SplitLayout sidebar={<AdminNav view={view} onChange={() => undefined} />}>
+    <SplitLayout
+      sidebar={
+        <Box aria-hidden="true">
+          <div className="admin-nav-compact">
+            <Phantom width={32} height={32} />
+            <Phantom width={124} height={36} />
+          </div>
+          <div className="admin-nav-full">
+            <Box xcss={boxSpacing.compactPanel}>
+              <Stack space="space.300">
+                <Phantom width={144} height={36} />
+                {NAV.map((group) => (
+                  <Stack key={group.group} space="space.150">
+                    <Phantom width="40%" />
+                    {group.items.map((item) => (
+                      <Phantom key={item.id} width="76%" height={20} />
+                    ))}
+                  </Stack>
+                ))}
+              </Stack>
+            </Box>
+          </div>
+        </Box>
+      }
+    >
       <PageFrame header={<PageHeader title={title} description={description} />}>
         <ContentPhantom />
       </PageFrame>

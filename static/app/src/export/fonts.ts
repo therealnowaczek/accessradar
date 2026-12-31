@@ -1,5 +1,6 @@
 /** Bundled Noto Sans (SIL OFL) — loaded from the Custom UI bundle, no CDN/egress. */
 
+import fallbackUrl from './fonts/EvidenceCJK.ttf?url';
 import boldUrl from './fonts/NotoSans-Bold.ttf?url';
 import regularUrl from './fonts/NotoSans-Regular.ttf?url';
 
@@ -29,4 +30,12 @@ export async function loadNotoFonts(): Promise<{ regular: Uint8Array; bold: Uint
   ]);
   cache = { regular, bold };
   return cache;
+}
+
+let eastAsian: Uint8Array | undefined;
+
+/** Never requested on app start or when preparing a Latin-only report. */
+export async function loadFallbackFont() {
+  eastAsian ??= await readFont(fallbackUrl, 'EvidenceCJK.ttf');
+  return eastAsian;
 }

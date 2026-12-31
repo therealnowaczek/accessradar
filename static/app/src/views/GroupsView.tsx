@@ -1,8 +1,9 @@
+import { useDetailRetry } from '../useDetailRetry';
+import { ProgressButton } from '../ProgressButton';
 import { t } from '../i18n';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect, useRef } from 'react';
 import { Inline, Stack, Text } from '@atlaskit/primitives';
 import DynamicTable from '../Table';
-import Button from '@atlaskit/button/new';
 import {
   call,
   errorText,
@@ -14,9 +15,17 @@ import {
 } from '../api';
 import { useToast } from '../Toast';
 import { TrackedGroupChanges, trackedChangeLines } from './TrackedGroups';
-import { ReasonList, SearchField, Section, SnapshotPicker, SubjectCell } from '../components';
+import {
+  NoFilterResults,
+  ReasonList,
+  SearchField,
+  Section,
+  SnapshotPicker,
+  SubjectCell,
+} from '../components';
 import { useCall } from '../data';
-import { DrawerBody, LevelDrawer, type DrawerLevel } from '../Drawer';
+import { DrawerBody } from '../Drawer';
+import { useInspection } from '../Inspection';
 import { permissionLabel } from '../format';
 import { navItem } from '../routes';
 import { NoSnapshot, PartialBanner, useApp, useSnapshots } from '../shared';
@@ -96,7 +105,7 @@ const ACCESS_LABEL: Record<string, string> = {
 export function GroupsView() {
   const { params, go, status } = useApp();
   const meta = navItem('explore-groups');
-  const [seq, setSeq] = useState<number | null>(null);
+  const [seq, setSeq] = useState<number | null>(params.seq ? Number(params.seq) : null);
   const snaps = useSnapshots();
   const latest = status.data?.latest?.seq ?? 0;
   const list = useCall<WithSnapshot<GroupRow[]>>('exploreGroups', { seq, latest });
@@ -105,7 +114,7 @@ export function GroupsView() {
   const large = settings.data?.settings.largeGroupThreshold ?? 50;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState(params.filter ?? 'all');
-  const [drawer, setDrawer] = useState<DrawerLevel[]>([]);
+  const inspection = useInspection();
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -123,163 +132,201 @@ export function GroupsView() {
   }, [list.data, query, filter, large]);
 
   const open = (g: GroupRow) =>
-    setDrawer([
-      {
-        key: g.id,
-        title: g.name,
-        description: t('groups.group'),
-        content: (
-          <GroupDrawer
-            groupId={g.id}
-            seq={seq}
-            tracked={Boolean(g.tracked)}
-            digest={digest.data?.digest ?? null}
-            onTracked={list.reload}
-          />
-        ),
-      },
-    ]);
+    inspection.show({
+      key: g.id,
+      title: g.name,
+      description: t('groups.group'),
+      content: (
+        <GroupDrawer
+          groupId={g.id}
+          seq={list.data?.snapshot?.seq ?? seq}
+          tracked={Boolean(g.tracked)}
+          digest={digest.data?.digest ?? null}
+          onTracked={list.reload}
+        />
+      ),
+    });
 
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!params.groupId || opened.current) return;
+    const target = list.data?.data?.find((g) => g.id === params.groupId);
+    if (target) {
+      opened.current = true;
+      open(target);
+    }
+  }, [params.groupId, list.data]);
   const snapshot = list.data?.snapshot ?? null;
   return (
     <PageFrame
       notice={staleNotice(list)}
       header={<PageHeader title={meta.title} description={meta.description} />}
     >
-      <Stack space="space.300">
-        {list.error && !list.data ? (
-          <ErrorState
-            title={t('groups.groupsUnavailable')}
-            message={list.error}
-            retry={list.reload}
-          />
-        ) : !list.data ? (
-          <SkeletonRoot>
-            <FilterBarPhantom controls={3} />
-            <SkeletonTable
-              columns={[
-                t('groups.group'),
-                t('groups.members'),
-                t('groups.access'),
-                t('groups.spacesReached'),
-                t('groups.directGrants'),
-              ]}
+      {inspection.render(
+        <Stack space="space.300">
+          {list.error && !list.data ? (
+            <ErrorState
+              title={t('groups.groupsUnavailable')}
+              message={list.error}
+              retry={list.reload}
             />
-          </SkeletonRoot>
-        ) : !snapshot ? (
-          <NoSnapshot what={t('groups.whereEachGroupReaches')} />
-        ) : (
-          <>
-            <PartialBanner
-              snapshot={snapshot}
-              onDetails={() => go('snapshots', { seq: String(snapshot.seq) })}
-            />
-            {digest.data?.digest?.trackedGroups?.tracked ? (
-              <Section
-                title={t('groups.trackedTitle')}
-                description={t('groups.trackedDescription')}
-              >
-                <TrackedGroupChanges summary={digest.data.digest.trackedGroups} />
-              </Section>
-            ) : null}
-            <FilterBar>
-              <SearchField value={query} onChange={setQuery} label={t('groups.searchGroups')} />
-              <FilterSelect<Opt>
-                label={t('groups.filterGroups')}
-                options={FILTERS}
-                value={FILTERS.find((f) => f.value === filter)}
-                onChange={(o) => setFilter(o?.value ?? 'all')}
+          ) : !list.data ? (
+            <SkeletonRoot>
+              <FilterBarPhantom controls={3} />
+              <SkeletonTable
+                columns={[
+                  t('groups.group'),
+                  t('groups.members'),
+                  t('groups.access'),
+                  t('groups.spacesReached'),
+                  t('groups.directGrants'),
+                ]}
               />
-              <SnapshotPicker
-                snapshots={snaps.data?.snapshots ?? []}
-                value={seq}
-                onChange={setSeq}
+            </SkeletonRoot>
+          ) : !snapshot ? (
+            <NoSnapshot what={t('groups.whereEachGroupReaches')} />
+          ) : (
+            <>
+              <PartialBanner
+                snapshot={snapshot}
+                onDetails={() => go('snapshots', { seq: String(snapshot.seq) })}
               />
-            </FilterBar>
-            <DynamicTable
-              head={{
-                cells: [
-                  { key: 'name', content: t('groups.group'), isSortable: true },
-                  { key: 'members', content: t('groups.members'), isSortable: true },
-                  { key: 'access', content: t('groups.access') },
-                  { key: 'projects', content: t('groups.spacesReached'), isSortable: true },
-                  { key: 'grants', content: t('groups.directGrants'), isSortable: true },
-                ],
-              }}
-              rows={rows.map((g) => ({
-                key: g.id,
-                cells: [
-                  {
-                    key: g.name.toLowerCase(),
-                    content: (
-                      <Inline as="span" space="space.100" alignBlock="center" shouldWrap>
-                        <LinkButton onClick={() => open(g)}>{g.name}</LinkButton>
-                        {g.tracked ? <Pill tone="info">{t('groups.tracked')}</Pill> : null}
-                      </Inline>
-                    ),
-                  },
-                  {
-                    key: g.members ?? -1,
-                    content:
-                      g.membersStatus === 'collected' ? (
-                        <Inline as="span" space="space.075" alignBlock="center" shouldWrap>
-                          {g.members}
-                          {g.inactiveMembers ? (
-                            <Text color="color.text.subtle">({g.inactiveMembers} inactive)</Text>
-                          ) : null}
-                          {(g.members ?? 0) >= large ? (
-                            <Pill tone="warning">{t('groups.large')}</Pill>
-                          ) : null}
+              {digest.data?.digest?.trackedGroups?.tracked ? (
+                <Section
+                  title={t('groups.trackedTitle')}
+                  description={t('groups.trackedDescription')}
+                >
+                  <TrackedGroupChanges summary={digest.data.digest.trackedGroups} />
+                </Section>
+              ) : null}
+              <FilterBar>
+                <SearchField
+                  value={query}
+                  onChange={(value) => {
+                    inspection.dismiss();
+                    setQuery(value);
+                  }}
+                  label={t('groups.searchGroups')}
+                />
+                <FilterSelect<Opt>
+                  label={t('groups.filterGroups')}
+                  options={FILTERS}
+                  value={FILTERS.find((f) => f.value === filter)}
+                  onChange={(o) => {
+                    inspection.dismiss();
+                    setFilter(o?.value ?? 'all');
+                  }}
+                />
+                <SnapshotPicker
+                  snapshots={snaps.data?.snapshots ?? []}
+                  value={seq}
+                  onChange={(value) => {
+                    inspection.dismiss();
+                    setSeq(value);
+                  }}
+                />
+              </FilterBar>
+              <DynamicTable
+                {...inspection.table}
+                head={{
+                  cells: [
+                    { key: 'name', content: t('groups.group'), isSortable: true },
+                    { key: 'members', content: t('groups.members'), isSortable: true },
+                    { key: 'access', content: t('groups.access') },
+                    { key: 'projects', content: t('groups.spacesReached'), isSortable: true },
+                    { key: 'grants', content: t('groups.directGrants'), isSortable: true },
+                  ],
+                }}
+                rows={rows.map((g) => ({
+                  key: g.id,
+                  isHighlighted: inspection.current === g.id,
+                  cells: [
+                    {
+                      key: g.name.toLowerCase(),
+                      content: (
+                        <Inline as="span" space="space.100" alignBlock="center" shouldWrap>
+                          <LinkButton
+                            entityId={g.id}
+                            current={inspection.current === g.id}
+                            onClick={() => open(g)}
+                          >
+                            {g.name}
+                          </LinkButton>
+                          {g.tracked ? <Pill tone="info">{t('groups.tracked')}</Pill> : null}
                         </Inline>
-                      ) : (
-                        <Pill tone="warning">
-                          {g.membersStatus === 'not-collected'
-                            ? t('groups.notReadNotUsed')
-                            : t('groups.notReadable')}
-                        </Pill>
                       ),
-                  },
-                  {
-                    key: 'access',
-                    content: (
-                      <Inline as="span" space="space.050" shouldWrap>
-                        {g.access
-                          .filter((a) => a !== 'user')
-                          .map((a) => (
-                            <Pill key={a} tone="danger">
-                              {ACCESS_LABEL[a] ?? a}
+                    },
+                    {
+                      key: g.members ?? -1,
+                      content:
+                        g.membersStatus === 'collected' ? (
+                          <Inline as="span" space="space.075" alignBlock="center" shouldWrap>
+                            {g.members}
+                            {g.inactiveMembers ? (
+                              <Text color="color.text.subtle">({g.inactiveMembers} inactive)</Text>
+                            ) : null}
+                            {(g.members ?? 0) >= large ? (
+                              <Pill tone="warning">{t('groups.large')}</Pill>
+                            ) : null}
+                          </Inline>
+                        ) : (
+                          <Pill tone="warning">
+                            {g.membersStatus === 'not-collected'
+                              ? t('groups.notReadNotUsed')
+                              : t('groups.notReadable')}
+                          </Pill>
+                        ),
+                    },
+                    {
+                      key: 'access',
+                      content: (
+                        <Inline as="span" space="space.050" shouldWrap>
+                          {g.access
+                            .filter((a) => a !== 'user')
+                            .map((a) => (
+                              <Pill key={a} tone="danger">
+                                {ACCESS_LABEL[a] ?? a}
+                              </Pill>
+                            ))}
+                          {g.applications.map((a) => (
+                            <Pill key={a} tone="info">
+                              {a}
                             </Pill>
                           ))}
-                        {g.applications.map((a) => (
-                          <Pill key={a} tone="info">
-                            {a}
-                          </Pill>
-                        ))}
-                      </Inline>
-                    ),
-                  },
-                  { key: g.projects, content: g.projects },
-                  { key: g.grants, content: g.grants },
-                ],
-              }))}
-              rowsPerPage={25}
-              defaultPage={1}
-              defaultSortKey="name"
-              defaultSortOrder="ASC"
-              emptyView={
-                <Text as="p" color="color.text.subtle">
-                  {t('groups.noGroupsMatch')}
-                </Text>
-              }
-            />
-          </>
-        )}
-      </Stack>
-      <LevelDrawer
-        levels={drawer}
-        onBack={() => setDrawer((l) => l.slice(0, -1))}
-        onClose={() => setDrawer([])}
-      />
+                        </Inline>
+                      ),
+                    },
+                    { key: g.projects, content: g.projects },
+                    { key: g.grants, content: g.grants },
+                  ],
+                }))}
+                rowsPerPage={25}
+                defaultPage={1}
+                defaultSortKey="name"
+                defaultSortOrder="ASC"
+                emptyView={
+                  query.trim() || filter !== 'all' ? (
+                    <NoFilterResults
+                      onClear={() => {
+                        setQuery('');
+                        setFilter('all');
+                      }}
+                    />
+                  ) : (
+                    <Text as="p" color="color.text.subtle">
+                      {t('groups.noGroupsMatch')}
+                    </Text>
+                  )
+                }
+              />
+            </>
+          )}
+        </Stack>,
+        (key) => {
+          const row = rows.find((g) => g.id === key);
+          if (row) open(row);
+        },
+      )}
     </PageFrame>
   );
 }
@@ -302,10 +349,12 @@ function GroupDrawer({
   const [isTracked, setIsTracked] = useState(tracked);
   const [busy, setBusy] = useState(false);
   const toggle = async (next: boolean, name: string) => {
+    if (busy) return;
     setBusy(true);
     try {
-      await call('setGroupTracked', { groupId, tracked: next });
-      setIsTracked(next);
+      const saved = await call<{ tracked: boolean }>('setGroupTracked', { groupId, tracked: next });
+      if (saved.tracked !== next) throw new Error(t('errors.save'));
+      setIsTracked(saved.tracked);
       toast.success(t(next ? 'groups.trackedToast' : 'groups.untrackedToast', { name }));
       void onTracked();
     } catch (e) {
@@ -316,13 +365,14 @@ function GroupDrawer({
   };
   const change = digest?.trackedGroups?.changes.find((c) => c.groupId === groupId);
   const r = useCall<WithSnapshot<GroupDetail>>('groupDetail', { groupId, seq });
-  if (r.error && !r.data)
+  const failure = useDetailRetry(r, t('groups.groupUnavailable'));
+  const g = r.data?.data;
+  if (failure)
     return (
       <DrawerBody>
-        <ErrorState title={t('groups.groupUnavailable')} message={r.error} retry={r.reload} />
+        <ErrorState {...failure} />
       </DrawerBody>
     );
-  const g = r.data?.data;
   if (!g)
     return (
       <DrawerBody>
@@ -363,9 +413,13 @@ function GroupDrawer({
             </Stack>
           ) : null}
           <Inline>
-            <Button isLoading={busy} onClick={() => void toggle(!isTracked, g.name)}>
+            <ProgressButton
+              busy={busy}
+              isDisabled={busy}
+              onClick={() => void toggle(!isTracked, g.name)}
+            >
               {isTracked ? t('groups.untrack') : t('groups.track')}
-            </Button>
+            </ProgressButton>
           </Inline>
         </Stack>
       </Section>
@@ -402,7 +456,14 @@ function GroupDrawer({
               <DividedListItem key={u.project.id} loose>
                 {/* Inline keeps the link at its own width on the left (a Stack child stretches and centres it). */}
                 <Inline>
-                  <LinkButton onClick={() => go('explore-projects', { projectId: u.project.id })}>
+                  <LinkButton
+                    onClick={() =>
+                      go('explore-projects', {
+                        projectId: u.project.id,
+                        ...(seq ? { seq: String(seq) } : {}),
+                      })
+                    }
+                  >
                     {u.project.key} · {u.project.name}
                   </LinkButton>
                 </Inline>
@@ -458,7 +519,12 @@ function GroupDrawer({
                   <SubjectCell
                     subject={m}
                     compact
-                    onSelect={() => go('explore-people', { accountId: m.id })}
+                    onSelect={() =>
+                      go('explore-people', {
+                        accountId: m.id,
+                        ...(seq ? { seq: String(seq) } : {}),
+                      })
+                    }
                   />
                 </DividedListItem>
               ))}

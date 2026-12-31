@@ -1,12 +1,20 @@
+import { ActionNotice, ActionScope } from './Toast';
+import { Box } from '@atlaskit/primitives/compiled/box';
+import { cssMap } from '@atlaskit/css';
+import { token } from '@atlaskit/tokens';
 import { t } from './i18n';
-import React, { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import Button, { IconButton } from '@atlaskit/button/new';
-import Blanket from '@atlaskit/blanket';
-import Heading from '@atlaskit/heading';
+import React, { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
+import Modal, {
+  ModalHeader,
+  ModalTitle,
+  ModalBody,
+  ModalFooter,
+  ModalTransition,
+} from '@atlaskit/modal-dialog';
+import Button from '@atlaskit/button/default/button';
+import IconButton from '@atlaskit/button/icon/button';
 import ArrowLeftIcon from '@atlaskit/icon/core/arrow-left';
-import CrossIcon from '@atlaskit/icon/core/cross';
-import { Box, Inline, Stack, Text, xcss } from '@atlaskit/primitives';
+import { Inline, Stack, Text } from '@atlaskit/primitives';
 
 export type DrawerLevel = {
   key: string;
@@ -15,126 +23,69 @@ export type DrawerLevel = {
   content: React.ReactNode;
 };
 
-/** @deprecated Prefer SidePanelLevel — same shape. */
+/** Alias retained for existing panel callers. */
 export type SidePanelLevel = DrawerLevel;
 
 /** Test id of the pinned panel header; styles.css adds the shared fade under its separator. */
 export const DRAWER_HEADER_TEST_ID = 'ar-drawer-header';
 export const SIDE_PANEL_HEADER_TEST_ID = DRAWER_HEADER_TEST_ID;
 
-const FOCUSABLE =
-  'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
-
-const frameStyles = xcss({
-  display: 'flex',
-  flexDirection: 'column',
-  height: '100%',
-  minHeight: '0',
-  minWidth: '0',
+const panelInsets = cssMap({
+  back: { paddingInlineEnd: token('space.100') },
+  content: { paddingInline: token('space.300'), paddingBlockEnd: token('space.200') },
 });
-const headerStyles = xcss({
-  flexShrink: 0,
-  paddingBlockEnd: 'space.200',
-  paddingInline: 'space.300',
-  paddingBlockStart: 'space.300',
-  borderBlockEndWidth: 'border.width',
-  borderBlockEndStyle: 'solid',
-  borderBlockEndColor: 'color.border',
+const levelStyles = cssMap({
+  root: {
+    display: 'flex',
+    flexDirection: 'column',
+    flexGrow: 1,
+    minHeight: '0',
+  },
 });
-const headingStyles = xcss({ flexGrow: 1, minWidth: '0', paddingBlockStart: 'space.050' });
-const levelStyles = xcss({
-  display: 'flex',
-  flexDirection: 'column',
-  flexGrow: 1,
-  minHeight: '0',
+const bodyStyles = cssMap({
+  root: {
+    flexGrow: 1,
+    minHeight: '0',
+    overflowY: 'auto',
+    paddingBlockStart: token('space.300'),
+    paddingInline: token('space.300'),
+    // 40px under the last line keeps it clear of Jira's floating Rovo button (bottom right).
+    paddingBlockEnd: token('space.500'),
+  },
 });
-const bodyStyles = xcss({
-  flexGrow: 1,
-  minHeight: '0',
-  overflowY: 'auto',
-  paddingBlockStart: 'space.300',
-  paddingInline: 'space.300',
-  // 40px under the last line keeps it clear of Jira's floating Rovo button (bottom right).
-  paddingBlockEnd: 'space.500',
+const footerStyles = cssMap({
+  root: {
+    flexShrink: 0,
+    paddingBlock: token('space.200'),
+    paddingInlineStart: token('space.300'),
+    paddingInlineEnd: token('space.300'),
+    borderBlockStartWidth: token('border.width'),
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: token('color.border'),
+    backgroundColor: token('elevation.surface.overlay'),
+  },
 });
-const footerStyles = xcss({
-  flexShrink: 0,
-  paddingBlock: 'space.200',
-  paddingInlineStart: 'space.300',
-  paddingInlineEnd: 'space.300',
-  borderBlockStartWidth: 'border.width',
-  borderBlockStartStyle: 'solid',
-  borderBlockStartColor: 'color.border',
-  backgroundColor: 'elevation.surface.overlay',
-});
-const footerRowStyles = xcss({ paddingInlineEnd: 'space.600' });
+const footerRowStyles = cssMap({ root: { minWidth: '0' } });
 
-function useSidePanelA11y(
-  open: boolean,
-  onClose: () => void,
-  panelRef: React.RefObject<HTMLElement | null>,
-) {
-  const priorFocus = useRef<HTMLElement | null>(null);
+type Draft = {
+  dirty: boolean;
+  busy: boolean;
+  preserveOnBack?: boolean;
+  save?: () => Promise<void>;
+};
+const PanelContext = createContext<{
+  register: (value: Draft) => () => void;
+  close: () => void;
+} | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    priorFocus.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const panel = panelRef.current;
-    const focusFirst = () => {
-      const root = panelRef.current;
-      if (!root) return;
-      const nodes = root.querySelectorAll<HTMLElement>(FOCUSABLE);
-      (nodes[0] ?? root).focus();
-    };
-    // After paint so the portal is in the DOM.
-    const t = window.setTimeout(focusFirst, 0);
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.repeat && !e.isComposing) {
-        e.stopPropagation();
-        onClose();
-        return;
-      }
-      if (e.key !== 'Tab' || !panelRef.current) return;
-      const nodes = [...panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-        (n) => !n.hasAttribute('disabled') && n.tabIndex !== -1,
-      );
-      if (nodes.length === 0) {
-        e.preventDefault();
-        panelRef.current.focus();
-        return;
-      }
-      const first = nodes[0];
-      const last = nodes[nodes.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && active === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      window.clearTimeout(t);
-      document.removeEventListener('keydown', onKeyDown, true);
-      document.body.style.overflow = previousOverflow;
-      priorFocus.current?.focus?.();
-      void panel;
-    };
-  }, [open, onClose, panelRef]);
+/** Route the header, blanket, Escape and Cancel through the same form guard. */
+export function usePanelDraft(draft: Draft, fallback: () => void) {
+  const panel = useContext(PanelContext);
+  useLayoutEffect(() => panel?.register(draft), [panel, draft]);
+  return panel?.close ?? fallback;
 }
 
-/**
- * Right-edge entity/settings overlay (~600px). Levels stack in one panel: Back pops one level;
- * Close / blanket / Escape dismiss all. Not `@atlaskit/drawer` (left-only / deprecated for this
- * pattern). Narrow ADS Drawer remains only for app nav ≤1023px (R-2.5).
- */
+/** One ADS focus scope for all detail levels. A nested confirmation owns Escape while it is open. */
 export function LevelSidePanel({
   levels,
   onBack,
@@ -144,101 +95,181 @@ export function LevelSidePanel({
   onBack: () => void;
   onClose: () => void;
 }) {
-  const open = levels.length > 0;
-  const [shown, setShown] = useState<DrawerLevel[]>(levels);
-  const [visible, setVisible] = useState(open);
-  if (open && shown !== levels) setShown(levels);
-  if (open && !visible) setVisible(true);
+  const level = levels[levels.length - 1];
+  const previousLevel = useRef<string>();
+  const levelBody = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const previous = previousLevel.current;
+    previousLevel.current = level?.key;
+    if (!level || previous === undefined || previous === level.key) return;
+    const frame = window.requestAnimationFrame(() => {
+      const body = levelBody.current?.querySelector<HTMLElement>('[data-ar-panel-body]');
+      // A new level replaces the active form. Focus the Back control or the restored
+      // first field, never an arbitrary pagination button at the bottom of the panel.
+      const target =
+        back.current ??
+        body?.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled)') ??
+        body;
+      target?.focus({ preventScroll: true });
+      if (body) body.scrollTop = 0;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [level?.key]);
+  const draft = useRef<Draft | null>(null);
+  const [leaving, setLeaving] = useState<{ next: 'back' | 'close'; save?: Draft['save'] } | null>(
+    null,
+  );
+  const register = (value: Draft) => {
+    draft.current = value;
+    return () => {
+      if (draft.current === value) draft.current = null;
+    };
+  };
+  const stay = useRef<HTMLButtonElement>(null);
+  const afterDecision = useRef<null | (() => void)>(null);
+  const continueAfterDecision = () => {
+    const action = afterDecision.current;
+    afterDecision.current = null;
+    if (action) window.requestAnimationFrame(action);
+  };
 
-  const titleId = useId();
-  const panelRef = useRef<HTMLDivElement>(null);
-  const level = shown[shown.length - 1];
-  const nested = shown.length > 1;
-
-  useSidePanelA11y(open, onClose, panelRef);
-
-  useEffect(() => {
-    if (open) return;
-    if (!visible) return;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    if (reduce) {
-      setVisible(false);
-      setShown([]);
+  const request = (next: 'back' | 'close') => {
+    if (leaving || draft.current?.busy) return;
+    if (draft.current?.dirty && !(next === 'back' && draft.current.preserveOnBack)) {
+      setLeaving({ next, save: draft.current.save });
       return;
     }
-    const t = window.setTimeout(() => {
-      setVisible(false);
-      setShown([]);
-    }, 200);
-    return () => window.clearTimeout(t);
-  }, [open, visible]);
-
-  if (!visible || typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div className={`side-panel-root${open ? ' is-open' : ' is-closing'}`}>
-      <Blanket isTinted shouldAllowClickThrough={false} onBlanketClicked={() => onClose()} />
-      <div
-        ref={panelRef}
-        className="side-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-      >
-        {level ? (
-          <Box xcss={frameStyles}>
-            <Box xcss={headerStyles} testId={SIDE_PANEL_HEADER_TEST_ID}>
-              <Inline space="space.100" alignBlock="start" spread="space-between">
-                <Inline space="space.100" alignBlock="start">
-                  {nested ? (
+    if (next === 'back') onBack();
+    else onClose();
+  };
+  const close = () => request('close');
+  // A Select or calendar can consume Escape while the parent remains active.
+  const nestedEscape = useRef<Event | null>(null);
+  const cancel = () => setLeaving(null);
+  return (
+    <>
+      <ModalTransition>
+        {level && (
+          <Modal
+            width={600}
+            height="100%"
+            onClose={(event) => {
+              if ('key' in event && event.key === 'Escape') {
+                const native = 'nativeEvent' in event ? event.nativeEvent : event;
+                if (
+                  native === nestedEscape.current ||
+                  event.defaultPrevented ||
+                  native.isComposing ||
+                  native.repeat
+                )
+                  return;
+              }
+              close();
+            }}
+            shouldCloseOnOverlayClick={!leaving}
+          >
+            <Box data-ar-side-panel="" testId={SIDE_PANEL_HEADER_TEST_ID}>
+              <ModalHeader hasCloseButton closeButtonLabel={t('adminNav.close')}>
+                {levels.length > 1 ? (
+                  <Box xcss={panelInsets.back}>
                     <IconButton
+                      ref={back}
                       icon={ArrowLeftIcon}
                       label={t('drawer.back')}
                       appearance="subtle"
-                      onClick={onBack}
+                      onClick={() => request('back')}
                     />
-                  ) : null}
-                  <Box xcss={headingStyles}>
-                    <Stack space="space.050">
-                      <Heading size="medium" id={titleId}>
-                        {level.title}
-                      </Heading>
-                      {level.description ? (
-                        <Text as="p" color="color.text.subtle">
-                          {level.description}
-                        </Text>
-                      ) : null}
-                    </Stack>
                   </Box>
-                </Inline>
-                <IconButton
-                  icon={CrossIcon}
-                  label={t('adminNav.close')}
-                  appearance="subtle"
-                  onClick={onClose}
-                />
+                ) : null}
+                <ModalTitle isMultiline>{level.title}</ModalTitle>
+              </ModalHeader>
+              {level.description ? (
+                <Box xcss={panelInsets.content}>
+                  <Text as="p" color="color.text.subtle">
+                    {level.description}
+                  </Text>
+                </Box>
+              ) : null}
+            </Box>
+            <Box
+              key={level.key}
+              ref={levelBody}
+              xcss={levelStyles.root}
+              onKeyDownCapture={(event: React.KeyboardEvent) => {
+                if (
+                  event.key === 'Escape' &&
+                  event.target instanceof Element &&
+                  event.target.closest('[aria-expanded="true"]')
+                )
+                  nestedEscape.current = event.nativeEvent;
+              }}
+            >
+              <PanelContext.Provider value={{ register, close }}>
+                <ActionScope>{level.content}</ActionScope>
+              </PanelContext.Provider>
+            </Box>
+          </Modal>
+        )}
+      </ModalTransition>
+      <ModalTransition>
+        {level && leaving && (
+          <Modal
+            width="medium"
+            onClose={cancel}
+            autoFocus={stay}
+            onCloseComplete={continueAfterDecision}
+          >
+            <ModalHeader hasCloseButton closeButtonLabel={t('adminNav.close')}>
+              <ModalTitle isMultiline>{t('leave.title')}</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <Text as="p">{t('leave.description', { section: level.title })}</Text>
+            </ModalBody>
+            <ModalFooter>
+              <Inline space="space.100" alignInline="end" shouldWrap>
+                <Button appearance="subtle" ref={stay} onClick={cancel}>
+                  {t('leave.stay')}
+                </Button>
+                <Button
+                  onClick={() => {
+                    afterDecision.current = leaving.next === 'back' ? onBack : onClose;
+                    cancel();
+                  }}
+                >
+                  {t('leave.discard')}
+                </Button>
+                {leaving.save ? (
+                  <Button
+                    appearance="primary"
+                    onClick={() => {
+                      const save = leaving.save;
+                      afterDecision.current = () => {
+                        void save?.();
+                      };
+                      cancel();
+                    }}
+                  >
+                    {t('leave.close')}
+                  </Button>
+                ) : null}
               </Inline>
-            </Box>
-            <Box key={level.key} xcss={levelStyles}>
-              {level.content}
-            </Box>
-          </Box>
-        ) : null}
-      </div>
-    </div>,
-    document.body,
+            </ModalFooter>
+          </Modal>
+        )}
+      </ModalTransition>
+    </>
   );
 }
-
-/** @deprecated Use LevelSidePanel — same API. */
-export const LevelDrawer = LevelSidePanel;
 
 /** Scrolling body shared by every panel level. */
 export function DrawerBody({ children }: { children: React.ReactNode }) {
   return (
-    <Box xcss={bodyStyles}>
-      <Stack space="space.300">{children}</Stack>
+    <Box data-ar-panel-body="" tabIndex={-1} xcss={bodyStyles.root}>
+      <Stack space="space.300">
+        <ActionNotice />
+        {children}
+      </Stack>
     </Box>
   );
 }
@@ -250,23 +281,30 @@ export const SidePanelBody = DrawerBody;
 export function DrawerFooter({
   children,
   onCancel,
+  disabled = false,
+  feedback,
   cancelLabel = t('confirm.cancel'),
 }: {
   children: React.ReactNode;
   onCancel?: () => void;
+  disabled?: boolean;
+  feedback?: React.ReactNode;
   cancelLabel?: string;
 }) {
   return (
-    <Box xcss={footerStyles}>
-      <Box xcss={footerRowStyles}>
-        <Inline space="space.100" alignBlock="center" alignInline="start" shouldWrap>
-          {children}
-          {onCancel ? (
-            <Button appearance="subtle" onClick={onCancel}>
-              {cancelLabel}
-            </Button>
-          ) : null}
-        </Inline>
+    <Box xcss={footerStyles.root}>
+      <Box xcss={footerRowStyles.root}>
+        <Stack space="space.100">
+          {feedback}
+          <Inline space="space.100" alignBlock="center" alignInline="start" shouldWrap>
+            {children}
+            {onCancel ? (
+              <Button appearance="subtle" isDisabled={disabled} onClick={onCancel}>
+                {cancelLabel}
+              </Button>
+            ) : null}
+          </Inline>
+        </Stack>
       </Box>
     </Box>
   );

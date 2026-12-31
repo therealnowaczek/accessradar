@@ -729,13 +729,14 @@ async function loadReview(idInput: unknown): Promise<ReviewRow> {
 
 export async function reviewDetail(p: any) {
   const review = await loadReview(p.id);
-  const [items, state, latest, base, compare, baseFull] = await Promise.all([
+  const [items, state, latest, base, compare, baseFull, settings] = await Promise.all([
     getItems(review.id),
     stateFor(review.baseSeq),
     latestCommitted(),
     getSnapshot(review.baseSeq, false),
     review.compareSeq ? getSnapshot(review.compareSeq, false) : Promise.resolve(null),
     getSnapshot(review.baseSeq),
+    getSettings(),
   ]);
   const names = latest && latest.seq !== review.baseSeq ? await stateFor(latest.seq) : state;
   const personName = (id: string | null) =>
@@ -746,6 +747,7 @@ export async function reviewDetail(p: any) {
   const limitations = limitationsPayload(base?.status, coverage);
   const stale = new Map((await staleFor(review, items)).map((x) => [x.idx, x]));
   return {
+    requireKeepNote: settings.requireKeepNote,
     recheckCount: stale.size,
     review: {
       ...review,
@@ -1720,10 +1722,15 @@ export async function campaignPreview(p: any, edition: EditionDecision) {
   );
   const projects = ids.slice(0, 100).map((id) => {
     const pjt = state.projects.get(id)!;
+    const assignee = resolveAssignee(fake, id, pjt.leadAccountId);
     return {
       id,
       key: pjt.key,
-      assignee: resolveAssignee(fake, id, pjt.leadAccountId),
+      assignee,
+      assigneeName:
+        assignee && fake.delegateRule !== 'admin'
+          ? (state.persons.get(assignee)?.displayName ?? null)
+          : null,
       items: buildReviewItems(state, { type: 'projects', ids: [id] }, keyPerms).length,
     };
   });
@@ -1865,6 +1872,8 @@ export async function projectMyAssignment(
     access,
     assignment,
     review: detail.review,
+    // Expose only this validation rule to the assigned reviewer.
+    requireKeepNote: detail.requireKeepNote,
     items: detail.items,
     notices: notices.items,
     limitation: null,

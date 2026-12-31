@@ -11,6 +11,7 @@ import type {
   WithSnapshot,
 } from '../api';
 import {
+  NoFilterResults,
   ExportMenu,
   ReasonList,
   SearchField,
@@ -19,7 +20,9 @@ import {
   ViaChips,
 } from '../components';
 import { useCall } from '../data';
-import { DrawerBody, LevelDrawer, type DrawerLevel } from '../Drawer';
+import { DrawerBody } from '../Drawer';
+import { useInspection } from '../Inspection';
+import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
 import { exportMatrix } from '../export/actions';
 import { permissionLabel } from '../format';
 import { navItem } from '../routes';
@@ -41,11 +44,10 @@ import {
   pageBreadcrumbs,
   Pill,
   ToggleField,
-  NoWrap,
   staleNotice,
 } from '../ui';
 import { FilterBarPhantom, SkeletonRoot } from '../skeletons';
-import { ActionsHeader, SkeletonTable } from '../skeletonTable';
+import { SkeletonTable } from '../skeletonTable';
 
 type Opt = { label: string; value: string };
 const FILTERS: Opt[] = [
@@ -88,9 +90,9 @@ export function ProjectsView() {
   const snaps = useSnapshots();
   const latest = status.data?.latest?.seq ?? 0;
   const list = useCall<WithSnapshot<ProjectRow[]>>('exploreProjects', { seq, latest });
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(params.query ?? '');
   const [filter, setFilter] = useState(params.filter ?? 'all');
-  const exporter = useExporter();
+  const { run: exporter, busy: exporting } = useExporter();
   const projectId = params.projectId;
 
   const rows = useMemo(() => {
@@ -110,7 +112,9 @@ export function ProjectsView() {
       <ProjectDetail
         projectId={projectId}
         seq={seq}
-        onBack={() => go('explore-projects', seq ? { seq: String(seq) } : {})}
+        onBack={() =>
+          go('explore-projects', { query, filter, ...(seq ? { seq: String(seq) } : {}) })
+        }
       />
     );
 
@@ -121,6 +125,7 @@ export function ProjectsView() {
       description={meta.description}
       actions={
         <ExportMenu
+          isLoading={exporting}
           label={t('projects.exportAccessMatrix')}
           isDisabled={!snapshot}
           onCsv={() =>
@@ -210,10 +215,13 @@ export function ProjectsView() {
                     key: p.key,
                     content: (
                       <LinkButton
+                        entityId={p.id}
                         onClick={() =>
                           go('explore-projects', {
                             projectId: p.id,
-                            ...(seq ? { seq: String(seq) } : {}),
+                            query,
+                            filter,
+                            seq: String(snapshot.seq),
                           })
                         }
                       >
@@ -285,9 +293,18 @@ export function ProjectsView() {
               defaultSortKey="key"
               defaultSortOrder="ASC"
               emptyView={
-                <Text as="p" color="color.text.subtle">
-                  {t('projects.noSpacesMatch')}
-                </Text>
+                query.trim() || filter !== 'all' ? (
+                  <NoFilterResults
+                    onClear={() => {
+                      setQuery('');
+                      setFilter('all');
+                    }}
+                  />
+                ) : (
+                  <Text as="p" color="color.text.subtle">
+                    {t('projects.noSpacesMatch')}
+                  </Text>
+                )
               }
             />
             <Text as="p" color="color.text.subtle">
@@ -313,8 +330,8 @@ function ProjectDetail({
   const detail = useCall<WithSnapshot<ProjectAccess>>('projectAccess', { projectId, seq });
   const [showApps, setShowApps] = useState(false);
   const [query, setQuery] = useState('');
-  const [drawer, setDrawer] = useState<DrawerLevel[]>([]);
-  const exporter = useExporter();
+  const inspection = useInspection();
+  const { run: exporter, busy: exporting } = useExporter();
   const settings = useCall<SettingsView>('getSettings');
   const d = detail.data?.data;
   const keyPerms = settings.data?.settings.keyPermissions ?? [
@@ -330,22 +347,20 @@ function ProjectDetail({
     );
   }, [d, query, showApps]);
   const why = (subject: SubjectView, perms: Record<string, Reason[]>) =>
-    setDrawer([
-      {
-        key: subject.key,
-        title: subject.name,
-        description:
-          subject.type === 'group'
-            ? t('projects.whyThisGroupHasAccess', { key: d?.project.key ?? '' })
-            : t('projects.whyTheyHaveAccess', { key: d?.project.key ?? '' }),
-        content: (
-          <DrawerBody>
-            <SubjectCell subject={subject} />
-            <ReasonList perms={perms} keyPermissions={keyPerms} />
-          </DrawerBody>
-        ),
-      },
-    ]);
+    inspection.show({
+      key: subject.key,
+      title: subject.name,
+      description:
+        subject.type === 'group'
+          ? t('projects.whyThisGroupHasAccess', { key: d?.project.key ?? '' })
+          : t('projects.whyTheyHaveAccess', { key: d?.project.key ?? '' }),
+      content: (
+        <DrawerBody>
+          <SubjectCell subject={subject} />
+          <ReasonList perms={perms} keyPermissions={keyPerms} />
+        </DrawerBody>
+      ),
+    });
   const header = (
     <PageHeader
       title={d ? `${d.project.key} · ${d.project.name}` : t('campaigns.space')}
@@ -361,6 +376,7 @@ function ProjectDetail({
       actions={
         <>
           <ExportMenu
+            isLoading={exporting}
             isDisabled={!d}
             onCsv={() =>
               void exporter(t('exportLabel.spaceAccessCsv'), () =>
@@ -409,95 +425,115 @@ function ProjectDetail({
   );
   return (
     <PageFrame notice={staleNotice(detail)} header={header}>
-      <Stack space="space.300">
-        {detail.error && !detail.data ? (
-          <ErrorState
-            title={t('projects.spaceUnavailable')}
-            message={detail.error}
-            retry={detail.reload}
-          />
-        ) : !d ? (
-          <SkeletonRoot>
-            <FilterBarPhantom controls={2} />
-            {/* Same columns as the loaded table, key permissions included (R-10.1). */}
-            <SkeletonTable
-              columns={[
-                t('activity.who'),
-                ...keyPerms.map(permissionLabel),
-                t('projects.allPermissions'),
-                t('projects.through'),
-                <ActionsHeader key="w" label={t('projects.why')} />,
-              ]}
+      {inspection.render(
+        <Stack space="space.300">
+          {detail.error && !detail.data ? (
+            <ErrorState
+              title={t('projects.spaceUnavailable')}
+              message={detail.error}
+              retry={detail.reload}
             />
-          </SkeletonRoot>
-        ) : (
-          <>
-            <PartialBanner snapshot={detail.data?.snapshot ?? null} />
-            <FilterBar>
-              <SearchField
-                value={query}
-                onChange={setQuery}
-                label={t('projects.searchPeopleAndGroups')}
+          ) : detail.data && !d && !detail.loading ? (
+            <ErrorState
+              title={t('snapshots.snapshotUnavailable')}
+              message={t('server.takeASnapshotFirst')}
+              retry={detail.reload}
+            />
+          ) : !d ? (
+            <SkeletonRoot>
+              <FilterBarPhantom controls={2} />
+              {/* Same columns as the loaded table, key permissions included (R-10.1). */}
+              <SkeletonTable
+                columns={[
+                  t('activity.who'),
+                  ...keyPerms.map(permissionLabel),
+                  t('projects.allPermissions'),
+                  t('projects.through'),
+                ]}
               />
-              <ToggleField
-                label={t('people.showAppAccounts')}
-                isChecked={showApps}
-                onChange={setShowApps}
-              />
-            </FilterBar>
-            <DynamicTable
-              head={{
-                cells: [
-                  { key: 'who', content: t('activity.who'), isSortable: true },
-                  ...keyPerms.map((perm) => ({ key: perm, content: permissionLabel(perm) })),
-                  { key: 'all', content: t('projects.allPermissions'), isSortable: true },
-                  { key: 'via', content: t('projects.through') },
-                  { key: 'why', content: <ActionsHeader label={t('projects.why')} /> },
-                ],
-              }}
-              rows={rows.map((r) => {
-                const all = Object.values(r.perms).flat();
-                return {
-                  key: r.subject.key,
+            </SkeletonRoot>
+          ) : (
+            <>
+              <PartialBanner snapshot={detail.data?.snapshot ?? null} />
+              <FilterBar>
+                <SearchField
+                  value={query}
+                  onChange={(v) => {
+                    inspection.dismiss();
+                    setQuery(v);
+                  }}
+                  label={t('projects.searchPeopleAndGroups')}
+                />
+                <ToggleField
+                  label={t('people.showAppAccounts')}
+                  isChecked={showApps}
+                  onChange={(v) => {
+                    inspection.dismiss();
+                    setShowApps(v);
+                  }}
+                />
+              </FilterBar>
+              <DynamicTable
+                {...inspection.table}
+                head={{
                   cells: [
-                    { key: r.subject.name, content: <SubjectCell subject={r.subject} compact /> },
-                    ...keyPerms.map((perm) => ({
-                      key: perm,
-                      content: r.perms[perm] ? (
-                        <NoWrap>✓</NoWrap>
-                      ) : (
-                        <Text color="color.text.subtle">—</Text>
-                      ),
-                    })),
-                    { key: Object.keys(r.perms).length, content: Object.keys(r.perms).length },
-                    { key: 'via', content: <ViaChips reasons={all} /> },
-                    {
-                      key: 'why',
-                      content: (
-                        <LinkButton onClick={() => why(r.subject, r.perms)}>
-                          {t('projects.why2')}
-                        </LinkButton>
-                      ),
-                    },
+                    { key: 'who', content: t('activity.who'), isSortable: true },
+                    ...keyPerms.map((perm) => ({ key: perm, content: permissionLabel(perm) })),
+                    { key: 'all', content: t('projects.allPermissions'), isSortable: true },
+                    { key: 'via', content: t('projects.through') },
                   ],
-                };
-              })}
-              rowsPerPage={25}
-              defaultPage={1}
-              emptyView={
-                <Text as="p" color="color.text.subtle">
-                  {t('projects.nobodyHasAccessToThisSpace')}
-                </Text>
-              }
-            />
-          </>
-        )}
-      </Stack>
-      <LevelDrawer
-        levels={drawer}
-        onBack={() => setDrawer((l) => l.slice(0, -1))}
-        onClose={() => setDrawer([])}
-      />
+                }}
+                rows={rows.map((r) => {
+                  const all = Object.values(r.perms).flat();
+                  return {
+                    key: r.subject.key,
+                    isHighlighted: inspection.current === r.subject.key,
+                    cells: [
+                      {
+                        key: r.subject.name,
+                        content: (
+                          <SubjectCell
+                            subject={r.subject}
+                            compact
+                            entityId={r.subject.key}
+                            current={inspection.current === r.subject.key}
+                            onSelect={() => why(r.subject, r.perms)}
+                          />
+                        ),
+                      },
+                      ...keyPerms.map((perm) => ({
+                        key: perm,
+                        content: r.perms[perm] ? (
+                          <CheckMarkIcon label={t('changes.granted')} />
+                        ) : (
+                          <Text color="color.text.subtle">—</Text>
+                        ),
+                      })),
+                      { key: Object.keys(r.perms).length, content: Object.keys(r.perms).length },
+                      { key: 'via', content: <ViaChips reasons={all} /> },
+                    ],
+                  };
+                })}
+                rowsPerPage={25}
+                defaultPage={1}
+                emptyView={
+                  query.trim() ? (
+                    <NoFilterResults headingLevel={3} onClear={() => setQuery('')} />
+                  ) : (
+                    <Text as="p" color="color.text.subtle">
+                      {t('projects.nobodyHasAccessToThisSpace')}
+                    </Text>
+                  )
+                }
+              />
+            </>
+          )}
+        </Stack>,
+        (key) => {
+          const row = rows.find((r) => r.subject.key === key);
+          if (row) why(row.subject, row.perms);
+        },
+      )}
     </PageFrame>
   );
 }

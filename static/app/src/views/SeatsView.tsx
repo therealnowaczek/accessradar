@@ -1,3 +1,4 @@
+import Heading from '@atlaskit/heading';
 import { Inline, Stack, Text } from '@atlaskit/primitives';
 import SectionMessage from '@atlaskit/section-message';
 import { useState } from 'react';
@@ -68,13 +69,6 @@ export function SeatsView() {
                 onChange={setSeq}
               />
             </FilterBar>
-            <SectionMessage
-              appearance="information"
-              title={t('seats.noActivityTitle')}
-              headingLevel="h2"
-            >
-              <Text as="p">{t('seats.noActivityBody')}</Text>
-            </SectionMessage>
             {d.noProducts ? (
               <Text as="p" color="color.text.subtle">
                 {t('seats.noProducts')}
@@ -82,7 +76,7 @@ export function SeatsView() {
             ) : (
               <>
                 <MetricGrid>
-                  <Metric label={t('seats.seatHolders')} value={d.totals.seatHolders} />
+                  <Metric overall label={t('seats.seatHolders')} value={d.totals.seatHolders} />
                   <Metric
                     label={t('seats.noSpaceAccess')}
                     value={d.totals.noSpaceAccess}
@@ -91,8 +85,16 @@ export function SeatsView() {
                   <Metric label={t('seats.multipleProducts')} value={d.totals.multipleProducts} />
                   <Metric label={t('seats.deactivated')} value={d.totals.deactivated} />
                 </MetricGrid>
+                <Stack space="space.050">
+                  <Heading as="h2" size="small">
+                    {t('seats.noActivityTitle')}
+                  </Heading>
+                  <Text as="p" color="color.text.subtle">
+                    {t('seats.noActivityBody')}
+                  </Text>
+                </Stack>
                 {d.accessPartial ? (
-                  <SectionMessage appearance="warning">
+                  <SectionMessage appearance="warning" iconLabel={t('message.warning')}>
                     <Text as="p">{t('seats.accessPartial')}</Text>
                   </SectionMessage>
                 ) : null}
@@ -127,7 +129,13 @@ export function SeatsView() {
                               content: (
                                 <Inline as="span" space="space.100" alignBlock="center" shouldWrap>
                                   <LinkButton
-                                    onClick={() => go('explore-groups', { filter: 'app-access' })}
+                                    onClick={() =>
+                                      go('explore-groups', {
+                                        groupId: g.id,
+                                        seq: String(snapshot.seq),
+                                        filter: 'app-access',
+                                      })
+                                    }
                                   >
                                     {g.name}
                                   </LinkButton>
@@ -170,7 +178,12 @@ export function SeatsView() {
                             key: p.name.toLowerCase(),
                             content: (
                               <LinkButton
-                                onClick={() => go('explore-people', { accountId: p.accountId })}
+                                onClick={() =>
+                                  go('explore-people', {
+                                    accountId: p.accountId,
+                                    seq: String(snapshot.seq),
+                                  })
+                                }
                               >
                                 {p.name}
                               </LinkButton>

@@ -1,7 +1,9 @@
+import { ProgressButton } from '../ProgressButton';
+import { useDecisionQueue } from '../DecisionQueue';
 import EmptyState from '@atlaskit/empty-state';
 import { useMemo, useState } from 'react';
 import { Inline, Stack, Text } from '@atlaskit/primitives';
-import Button from '@atlaskit/button/new';
+import Button from '@atlaskit/button/default/button';
 import DynamicTable from '../Table';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { call, errorText, type ReviewItem, type ReviewSummary } from '../api';
@@ -25,6 +27,7 @@ type Notice = {
 };
 
 type MyAssignment = {
+  requireKeepNote?: boolean;
   access: 'assignee' | 'site-admin' | 'not-assigned';
   assignment: {
     reviewId: string;
@@ -53,26 +56,18 @@ export function ProjectReviewView() {
   const pending = decidable.filter((i) => !i.decision || i.recheck).length;
   const decided = decidable.length - pending;
 
-  const decide = async (idxs: number[], decision: 'keep' | 'revoke') => {
-    if (!d?.assignment) return;
-    setBusy(true);
-    try {
-      await call('decideAssignedItems', {
-        reviewId: d.assignment.reviewId,
-        idxs,
-        decision,
-      });
-      toast.success(
-        decision === 'keep' ? t('projectReview.kept') : t('projectReview.markedRevoke'),
-        t('reviewsView.itemCount', { count: idxs.length }),
-      );
-      mine.reload();
-    } catch (e) {
-      toast.error(t('projectReview.couldNotSaveDecision'), errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const readOnly =
+    d?.assignment?.status !== 'open' ||
+    d?.review?.status === 'signed' ||
+    d?.access === 'not-assigned';
+  const queue = useDecisionQueue({
+    id: d?.assignment?.reviewId,
+    assigned: true,
+    items: decidable,
+    requireKeepNote: d?.requireKeepNote,
+    disabled: busy || readOnly || mine.loading || !!mine.error,
+    reload: mine.reload,
+  });
 
   const submit = async () => {
     if (!d?.assignment) return;
@@ -116,14 +111,14 @@ export function ProjectReviewView() {
       description={t('projectReview.reviewWhoHasKeyPermissionsIn')}
       actions={
         d?.assignment && d.access !== 'not-assigned' ? (
-          <Button
+          <ProgressButton
             appearance="primary"
-            isLoading={busy}
-            isDisabled={pending > 0 || d.assignment.status !== 'open'}
+            busy={busy}
+            isDisabled={pending > 0 || queue.locked}
             onClick={() => void submit()}
           >
             {t('projectReview.submitReview')}
-          </Button>
+          </ProgressButton>
         ) : null
       }
     />
@@ -159,12 +154,13 @@ export function ProjectReviewView() {
     );
 
   return (
-    <PageFrame notice={staleNotice(mine)} header={header}>
+    <PageFrame notice={queue.progress ? undefined : staleNotice(mine)} header={header}>
       <Stack space="space.300">
         {(d.notices ?? []).map((n) => (
           <SectionMessage
             key={n.id}
             appearance={n.severity === 'high' ? 'warning' : 'information'}
+            iconLabel={n.severity === 'high' ? t('message.warning') : t('message.information')}
             title={trServer(n.title)}
             headingLevel="h2"
             actions={
@@ -185,6 +181,7 @@ export function ProjectReviewView() {
 
         {d.limitation || !d.assignment || !d.review ? (
           <EmptyState
+            headingLevel={2}
             header={t('projectReview.noAssignedReview')}
             description={
               d.canStart
@@ -193,15 +190,20 @@ export function ProjectReviewView() {
             }
             primaryAction={
               d.canStart ? (
-                <Button appearance="primary" isLoading={busy} onClick={() => void startSelf()}>
+                <ProgressButton appearance="primary" busy={busy} onClick={() => void startSelf()}>
                   {t('projectReview.startSelf')}
-                </Button>
+                </ProgressButton>
               ) : undefined
             }
           />
         ) : (
           <>
-            <SectionMessage appearance="information" title={d.review.name} headingLevel="h2">
+            <SectionMessage
+              appearance="information"
+              iconLabel={t('message.information')}
+              title={d.review.name}
+              headingLevel="h2"
+            >
               <Text as="p">
                 {t('projectReviewView.dueSnapshot', {
                   date: formatLocal(d.assignment.dueAt),
@@ -221,6 +223,7 @@ export function ProjectReviewView() {
             {recheck ? (
               <SectionMessage
                 appearance="warning"
+                iconLabel={t('message.warning')}
                 title={t('reviews.recheckTitle', { count: recheck })}
                 headingLevel="h2"
               >
@@ -247,31 +250,9 @@ export function ProjectReviewView() {
                 value={decidable.filter((i) => i.decision === 'revoke').length}
               />
             </MetricGrid>
-            <Inline space="space.075" alignBlock="center" shouldWrap>
-              <Button
-                isDisabled={busy || !pending}
-                onClick={() =>
-                  void decide(
-                    decidable.filter((i) => !i.decision).map((i) => i.idx),
-                    'keep',
-                  )
-                }
-              >
-                {t('projectReview.keepRemaining')}
-              </Button>
-              <Button
-                isDisabled={busy || !pending}
-                onClick={() =>
-                  void decide(
-                    decidable.filter((i) => !i.decision).map((i) => i.idx),
-                    'revoke',
-                  )
-                }
-              >
-                {t('projectReview.revokeRemaining')}
-              </Button>
-            </Inline>
             <DynamicTable
+              caption={t('projectReview.items')}
+              beforeRows={readOnly ? undefined : queue.toolbar}
               head={{
                 cells: [
                   { key: 'who', content: t('activity.who') },
@@ -285,7 +266,12 @@ export function ProjectReviewView() {
                 cells: [
                   {
                     key: i.subject.name,
-                    content: <SubjectCell subject={i.subject} />,
+                    content: (
+                      <Inline as="span" alignBlock="center" shouldWrap>
+                        {readOnly ? null : queue.checkbox(i)}
+                        <SubjectCell subject={i.subject} />
+                      </Inline>
+                    ),
                   },
                   {
                     key: 'p',
@@ -310,7 +296,13 @@ export function ProjectReviewView() {
                               : 'success'
                         }
                       >
-                        {i.decision}
+                        {t(
+                          i.decision === 'keep'
+                            ? 'projectReview.keep'
+                            : i.decision === 'revoke'
+                              ? 'projectReview.revoke'
+                              : 'reviews.exception2',
+                        )}
                       </Pill>
                     ) : (
                       <Text color="color.text.subtle">—</Text>
@@ -322,17 +314,19 @@ export function ProjectReviewView() {
                       <Inline as="span" space="space.075" alignBlock="center" shouldWrap>
                         <Button
                           appearance="subtle"
-                          isDisabled={busy}
-                          onClick={() => void decide([i.idx], 'keep')}
+                          isDisabled={queue.locked}
+                          aria-label={t('projectReview.keep') + ' · ' + i.subject.name}
+                          onClick={() => queue.askSingle(i, 'keep')}
                         >
                           {t('projectReview.keep')}
                         </Button>
                         <Button
                           appearance="subtle"
-                          isDisabled={busy}
-                          onClick={() => void decide([i.idx], 'revoke')}
+                          isDisabled={queue.locked}
+                          aria-label={t('queue.mark') + ' · ' + i.subject.name}
+                          onClick={() => queue.askSingle(i, 'revoke')}
                         >
-                          {t('projectReview.revoke')}
+                          {t('queue.mark')}
                         </Button>
                       </Inline>
                     ),

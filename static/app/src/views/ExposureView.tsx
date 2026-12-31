@@ -61,6 +61,9 @@ function Unavailable({ section }: { section: Unavailable }) {
     <SectionMessage
       headingLevel="h3"
       appearance={section.status === 'needs-consent' ? 'warning' : 'information'}
+      iconLabel={
+        section.status === 'needs-consent' ? t('message.warning') : t('message.information')
+      }
       title={
         section.status === 'needs-consent'
           ? t('exposure.needsConsentTitle')
@@ -84,7 +87,11 @@ function SharingSection({ data }: { data: Sharing }) {
   if (data.status !== 'ok') return <Unavailable section={data} />;
   if (!data.items.length)
     return (
-      <EmptyState header={t('exposure.noPublicHeader')} description={t('exposure.noPublicBody')} />
+      <EmptyState
+        headingLevel={3}
+        header={t('exposure.noPublicHeader')}
+        description={t('exposure.noPublicBody')}
+      />
     );
   return (
     <Stack space="space.200">
@@ -136,7 +143,11 @@ function SecuritySection({ data }: { data: Security }) {
   if (data.status !== 'ok') return <Unavailable section={data} />;
   if (!data.levels.length)
     return (
-      <EmptyState header={t('exposure.noLevelsHeader')} description={t('exposure.noLevelsBody')} />
+      <EmptyState
+        headingLevel={3}
+        header={t('exposure.noLevelsHeader')}
+        description={t('exposure.noLevelsBody')}
+      />
     );
   const usage = new Map(data.schemes.map((s) => [s.id, s.projects]));
   return (
@@ -185,7 +196,11 @@ function AuditSection({ data }: { data: Audit }) {
   if (data.status !== 'ok') return <Unavailable section={data} />;
   if (!data.changes.length)
     return (
-      <EmptyState header={t('exposure.noAuditHeader')} description={t('exposure.noAuditBody')} />
+      <EmptyState
+        headingLevel={3}
+        header={t('exposure.noAuditHeader')}
+        description={t('exposure.noAuditBody')}
+      />
     );
   return (
     <DynamicTable

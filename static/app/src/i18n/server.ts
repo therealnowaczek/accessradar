@@ -76,6 +76,8 @@ function translate(text: string, depth: number): string {
   for (const tpl of templates) {
     const values = matchTemplate(tpl.parts, text);
     if (!values) continue;
+    // The resolver inserts raw diagnostic details into this catch-all template.
+    if (tpl.key === 'server.somethingWentWrong') return t('api.somethingWentWrong');
     // A why-path ("role “x” → scheme “y”") must not be swallowed whole by a single-hop template.
     if (!tpl.parts.join('').includes(' → ') && values.some((v) => v.includes(' → '))) continue;
     const vars: Record<string, string> = {};
@@ -85,6 +87,14 @@ function translate(text: string, depth: number): string {
     return t(tpl.key, vars);
   }
   return text;
+}
+
+/** Resolver failures can include internal diagnostics. Only known messages are safe for the UI. */
+export function translatedError(text: string): string | undefined {
+  build();
+  if (exact!.has(text) || templates.some(({ parts }) => matchTemplate(parts, text) !== null))
+    return translate(text, 0);
+  return undefined;
 }
 
 /** Translated server text; unknown text (user data, names) is returned unchanged. */

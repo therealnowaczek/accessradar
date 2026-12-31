@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Inline, Stack, Text } from '@atlaskit/primitives';
-import Button from '@atlaskit/button/new';
+import Button from '@atlaskit/button/default/button';
 import ProgressBar from '@atlaskit/progress-bar';
 import SectionMessage from '@atlaskit/section-message';
 import { call, errorText } from '../api';
@@ -108,7 +108,12 @@ export function SampleCampaign({ advanced }: { advanced: boolean }) {
       }
     >
       <Stack space="space.200">
-        <SectionMessage appearance="discovery" title={t('sample.badge')} headingLevel="h3">
+        <SectionMessage
+          appearance="discovery"
+          iconLabel={t('message.discovery')}
+          title={t('sample.badge')}
+          headingLevel="h3"
+        >
           <Text as="p">{t('sample.banner')}</Text>
           {!advanced ? <Text as="p">{t('sample.editionNote')}</Text> : null}
         </SectionMessage>
@@ -174,6 +179,7 @@ export function SampleCampaign({ advanced }: { advanced: boolean }) {
                         key={d}
                         spacing="compact"
                         isSelected={i.decision === d}
+                        aria-pressed={i.decision === d}
                         isDisabled={busy || done}
                         onClick={() =>
                           void act('decideSample', {
@@ -194,7 +200,12 @@ export function SampleCampaign({ advanced }: { advanced: boolean }) {
           defaultPage={1}
         />
         {done ? (
-          <SectionMessage appearance="success" headingLevel="h3" title={t('sample.finishedTitle')}>
+          <SectionMessage
+            appearance="success"
+            iconLabel={t('message.success')}
+            headingLevel="h3"
+            title={t('sample.finishedTitle')}
+          >
             <Text as="p">
               {t('sample.finished', {
                 keep: sample.counts.keep,

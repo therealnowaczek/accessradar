@@ -17,6 +17,8 @@ describe('resolveUiLocale', () => {
     ['zh_MY', 'zh-CN'],
     ['zh-Hans', 'zh-CN'],
     ['zh_TW', 'zh-TW'],
+    ['zh_Hans_HK', 'zh-CN'],
+    ['zh-Hant-CN', 'zh-TW'],
     ['zh_HK', 'zh-TW'],
     ['zh_MO', 'zh-TW'],
     ['zh-Hant', 'zh-TW'],
@@ -29,6 +31,20 @@ describe('resolveUiLocale', () => {
 });
 
 describe('catalogs', () => {
+  it.each(UI_LOCALES)(
+    '%s describes snapshot alerts without promising immediate delivery',
+    async (locale) => {
+      const catalog = locale === 'en-US' ? en : (await import(`./locales/${locale}.json`)).default;
+      const message = catalog['planGate.snapshotAlerts'];
+      expect(message).toMatch(
+        /snapshot|migawk|instant[aá]n|momentopnam|スナップショット|스냅샷|快照/i,
+      );
+      expect(message).not.toMatch(
+        /real[- ]?time|czasie rzeczywistym|echtzeit|temps réel|tiempo real|tempo real|tempo reale|リアルタイム|실시간|实时|即時/i,
+      );
+    },
+  );
+
   it('has exactly the twelve UI locales', () => {
     expect(UI_LOCALES).toHaveLength(12);
   });
@@ -79,5 +95,30 @@ describe('t', () => {
   it('loadLocale keeps English for an unknown locale', async () => {
     expect(await loadLocale('ru_RU')).toBe('en-US');
     expect(t('settings.save')).toBe(en['settings.save']);
+  });
+});
+
+describe('localized counts', () => {
+  it.each(UI_LOCALES)('uses the active locale for counts and plurals in %s', async (locale) => {
+    try {
+      expect(await loadLocale(locale)).toBe(locale);
+      const number = new Intl.NumberFormat(locale);
+      for (const count of [1, 3, 5, 12012, 12022]) {
+        const digits = number.format(count);
+        expect(t('changes.tabCount', { label: '12345', count })).toContain(digits);
+        expect(t('changes.tabCount', { label: '12345', count })).toContain('12345');
+        expect(t('groups.membersJoined', { count })).toContain(digits);
+        expect(t('groups.membersLeft', { count })).toContain(digits);
+      }
+      const selected = t('queue.selected', { selected: 12012, total: 12022 });
+      expect(selected).toContain(number.format(12012));
+      expect(selected).toContain(number.format(12022));
+      expect(t('queue.pendingCount', { selected: '0012345' })).toContain('0012345');
+      const progress = t('reviewsView.decidedOf', { decided: 12012, total: 12022 });
+      expect(progress).toContain(number.format(12012));
+      expect(progress).toContain(number.format(12022));
+    } finally {
+      setCatalog(en);
+    }
   });
 });

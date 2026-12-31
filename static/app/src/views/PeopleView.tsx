@@ -1,7 +1,8 @@
+import { useDetailRetry } from '../useDetailRetry';
+import { ProgressButton } from '../ProgressButton';
 import { t } from '../i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { Inline, Stack, Text } from '@atlaskit/primitives';
-import Button from '@atlaskit/button/new';
 import DynamicTable from '../Table';
 import {
   call,
@@ -11,9 +12,18 @@ import {
   type SettingsView,
   type WithSnapshot,
 } from '../api';
-import { ReasonList, SearchField, Section, SnapshotPicker, SubjectCell, Hash } from '../components';
+import {
+  NoFilterResults,
+  ReasonList,
+  SearchField,
+  Section,
+  SnapshotPicker,
+  SubjectCell,
+  Hash,
+} from '../components';
 import { useCall } from '../data';
-import { DrawerBody, LevelDrawer, type DrawerLevel } from '../Drawer';
+import { DrawerBody } from '../Drawer';
+import { useInspection } from '../Inspection';
 import { formatLocal, permissionLabel } from '../format';
 import { navItem } from '../routes';
 import { NoSnapshot, PartialBanner, useApp, useSnapshots } from '../shared';
@@ -80,7 +90,7 @@ const FILTERS: Opt[] = [
 export function PeopleView() {
   const { params, go, status } = useApp();
   const meta = navItem('explore-people');
-  const [seq, setSeq] = useState<number | null>(null);
+  const [seq, setSeq] = useState<number | null>(params.seq ? Number(params.seq) : null);
   const snaps = useSnapshots();
   const latest = status.data?.latest?.seq ?? 0;
   const list = useCall<WithSnapshot<PersonRow[]>>('explorePeople', { seq, latest });
@@ -89,17 +99,15 @@ export function PeopleView() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState(params.filter ?? 'all');
   const [showApps, setShowApps] = useState(false);
-  const [drawer, setDrawer] = useState<DrawerLevel[]>([]);
+  const inspection = useInspection();
 
   const open = (accountId: string, name: string) =>
-    setDrawer([
-      {
-        key: accountId,
-        title: name,
-        description: t('people.whatThisPersonCanDoAnd'),
-        content: <PersonDrawer accountId={accountId} seq={seq} />,
-      },
-    ]);
+    inspection.show({
+      key: accountId,
+      title: name,
+      description: t('people.whatThisPersonCanDoAnd'),
+      content: <PersonDrawer accountId={accountId} seq={list.data?.snapshot?.seq ?? seq} />,
+    });
 
   useEffect(() => {
     if (params.accountId) open(params.accountId, t('people.person'));
@@ -126,123 +134,149 @@ export function PeopleView() {
       notice={staleNotice(list)}
       header={<PageHeader title={meta.title} description={meta.description} />}
     >
-      <Stack space="space.300">
-        {list.error && !list.data ? (
-          <ErrorState
-            title={t('people.peopleUnavailable')}
-            message={list.error}
-            retry={list.reload}
-          />
-        ) : !list.data ? (
-          <SkeletonRoot>
-            <FilterBarPhantom controls={4} />
-            <SkeletonTable
-              columns={[
-                t('people.person'),
-                t('campaigns.spaces'),
-                t('people.adminOf'),
-                t('changes.groups'),
-                <ActionsHeader key="f" label={t('people.flags')} />,
-              ]}
+      {inspection.render(
+        <Stack space="space.300">
+          {list.error && !list.data ? (
+            <ErrorState
+              title={t('people.peopleUnavailable')}
+              message={list.error}
+              retry={list.reload}
             />
-          </SkeletonRoot>
-        ) : !snapshot ? (
-          <NoSnapshot what={t('people.whatEachPersonCanDo')} />
-        ) : (
-          <>
-            <PartialBanner
-              snapshot={snapshot}
-              onDetails={() => go('snapshots', { seq: String(snapshot.seq) })}
-            />
-            <FilterBar>
-              <SearchField
-                value={query}
-                onChange={setQuery}
-                label={t('people.searchByNameOrAccountId')}
+          ) : !list.data ? (
+            <SkeletonRoot>
+              <FilterBarPhantom controls={4} />
+              <SkeletonTable
+                columns={[
+                  t('people.person'),
+                  t('campaigns.spaces'),
+                  t('people.adminOf'),
+                  t('changes.groups'),
+                  <ActionsHeader key="f" label={t('people.flags')} />,
+                ]}
               />
-              <FilterSelect<Opt>
-                label={t('people.filterPeople')}
-                options={FILTERS}
-                value={FILTERS.find((f) => f.value === filter)}
-                onChange={(o) => setFilter(o?.value ?? 'all')}
+            </SkeletonRoot>
+          ) : !snapshot ? (
+            <NoSnapshot what={t('people.whatEachPersonCanDo')} />
+          ) : (
+            <>
+              <PartialBanner
+                snapshot={snapshot}
+                onDetails={() => go('snapshots', { seq: String(snapshot.seq) })}
               />
-              <ToggleField
-                label={t('people.showAppAccounts')}
-                isChecked={showApps}
-                onChange={setShowApps}
+              <FilterBar>
+                <SearchField
+                  value={query}
+                  onChange={(value) => {
+                    inspection.dismiss();
+                    setQuery(value);
+                  }}
+                  label={t('people.searchByNameOrAccountId')}
+                />
+                <FilterSelect<Opt>
+                  label={t('people.filterPeople')}
+                  options={FILTERS}
+                  value={FILTERS.find((f) => f.value === filter)}
+                  onChange={(o) => {
+                    inspection.dismiss();
+                    setFilter(o?.value ?? 'all');
+                  }}
+                />
+                <ToggleField
+                  label={t('people.showAppAccounts')}
+                  isChecked={showApps}
+                  onChange={(value) => {
+                    inspection.dismiss();
+                    setShowApps(value);
+                  }}
+                />
+                <SnapshotPicker
+                  snapshots={snaps.data?.snapshots ?? []}
+                  value={seq}
+                  onChange={(value) => {
+                    inspection.dismiss();
+                    setSeq(value);
+                  }}
+                />
+              </FilterBar>
+              <DynamicTable
+                {...inspection.table}
+                head={{
+                  cells: [
+                    { key: 'name', content: t('people.person'), isSortable: true },
+                    { key: 'projects', content: t('campaigns.spaces'), isSortable: true },
+                    { key: 'admin', content: t('people.adminOf'), isSortable: true },
+                    { key: 'groups', content: t('changes.groups'), isSortable: true },
+                    { key: 'flags', content: <ActionsHeader label={t('people.flags')} /> },
+                  ],
+                }}
+                rows={rows.map((p) => ({
+                  key: p.accountId,
+                  isHighlighted: inspection.current === p.accountId,
+                  cells: [
+                    {
+                      key: p.name.toLowerCase(),
+                      content: (
+                        <SubjectCell
+                          subject={{
+                            key: p.accountId,
+                            type: 'user',
+                            id: p.accountId,
+                            name: p.name,
+                            accountType: p.accountType,
+                            active: p.active,
+                          }}
+                          compact
+                          entityId={p.accountId}
+                          current={inspection.current === p.accountId}
+                          onSelect={() => open(p.accountId, p.name)}
+                        />
+                      ),
+                    },
+                    { key: p.projects, content: p.projects },
+                    {
+                      key: p.adminProjects,
+                      content: p.adminProjects ? (
+                        t('people.spaceCount', { count: p.adminProjects })
+                      ) : (
+                        <Text color="color.text.subtle">—</Text>
+                      ),
+                    },
+                    { key: p.groups, content: p.groups },
+                    {
+                      key: 'flags',
+                      content: p.jiraAdmin ? (
+                        <Pill tone="danger">{t('people.jiraAdmin')}</Pill>
+                      ) : null,
+                    },
+                  ],
+                }))}
+                rowsPerPage={25}
+                defaultPage={1}
+                defaultSortKey="name"
+                defaultSortOrder="ASC"
+                emptyView={
+                  query.trim() || filter !== 'all' ? (
+                    <NoFilterResults
+                      onClear={() => {
+                        setQuery('');
+                        setFilter('all');
+                      }}
+                    />
+                  ) : (
+                    <Text as="p" color="color.text.subtle">
+                      {t('people.nobodyMatches')}
+                    </Text>
+                  )
+                }
               />
-              <SnapshotPicker
-                snapshots={snaps.data?.snapshots ?? []}
-                value={seq}
-                onChange={setSeq}
-              />
-            </FilterBar>
-            <DynamicTable
-              head={{
-                cells: [
-                  { key: 'name', content: t('people.person'), isSortable: true },
-                  { key: 'projects', content: t('campaigns.spaces'), isSortable: true },
-                  { key: 'admin', content: t('people.adminOf'), isSortable: true },
-                  { key: 'groups', content: t('changes.groups'), isSortable: true },
-                  { key: 'flags', content: <ActionsHeader label={t('people.flags')} /> },
-                ],
-              }}
-              rows={rows.map((p) => ({
-                key: p.accountId,
-                cells: [
-                  {
-                    key: p.name.toLowerCase(),
-                    content: (
-                      <SubjectCell
-                        subject={{
-                          key: p.accountId,
-                          type: 'user',
-                          id: p.accountId,
-                          name: p.name,
-                          accountType: p.accountType,
-                          active: p.active,
-                        }}
-                        compact
-                        onSelect={() => open(p.accountId, p.name)}
-                      />
-                    ),
-                  },
-                  { key: p.projects, content: p.projects },
-                  {
-                    key: p.adminProjects,
-                    content: p.adminProjects ? (
-                      t('people.spaceCount', { count: p.adminProjects })
-                    ) : (
-                      <Text color="color.text.subtle">—</Text>
-                    ),
-                  },
-                  { key: p.groups, content: p.groups },
-                  {
-                    key: 'flags',
-                    content: p.jiraAdmin ? (
-                      <Pill tone="danger">{t('people.jiraAdmin')}</Pill>
-                    ) : null,
-                  },
-                ],
-              }))}
-              rowsPerPage={25}
-              defaultPage={1}
-              defaultSortKey="name"
-              defaultSortOrder="ASC"
-              emptyView={
-                <Text as="p" color="color.text.subtle">
-                  {t('people.nobodyMatches')}
-                </Text>
-              }
-            />
-          </>
-        )}
-      </Stack>
-      <LevelDrawer
-        levels={drawer}
-        onBack={() => setDrawer((l) => l.slice(0, -1))}
-        onClose={() => setDrawer([])}
-      />
+            </>
+          )}
+        </Stack>,
+        (key) => {
+          const row = rows.find((p) => p.accountId === key);
+          if (row) open(row.accountId, row.name);
+        },
+      )}
     </PageFrame>
   );
 }
@@ -257,22 +291,26 @@ function PersonDrawer({ accountId, seq }: { accountId: string; seq: number | nul
     busy: false,
   });
   const check = async () => {
-    setGlobal({ busy: true });
+    if (global.busy) return;
+    setGlobal({ ...global, busy: true });
     try {
-      setGlobal({ busy: false, data: await call<GlobalCheck>('globalPermissions', { accountId }) });
+      const result = await call<GlobalCheck>('globalPermissions', { accountId });
+      setGlobal({ busy: false, data: result });
+      toast.success(t('people.checkedAt', { date: formatLocal(result.at) }));
     } catch (e) {
       // R-8.7: an action without a form reports failure as a toast.
-      setGlobal({ busy: false });
+      setGlobal({ ...global, busy: false });
       toast.error(t('people.couldNotCheckGlobalPermissions'), errorText(e));
     }
   };
-  if (r.error && !r.data)
+  const failure = useDetailRetry(r, t('people.personUnavailable'));
+  const d = r.data?.data;
+  if (failure)
     return (
       <DrawerBody>
-        <ErrorState title={t('people.personUnavailable')} message={r.error} retry={r.reload} />
+        <ErrorState {...failure} />
       </DrawerBody>
     );
-  const d = r.data?.data;
   if (!d)
     return (
       <DrawerBody>
@@ -332,9 +370,9 @@ function PersonDrawer({ accountId, seq }: { accountId: string; seq: number | nul
         title={t('people.globalPermissions')}
         description={t('people.jiraCannotListGlobalPermissionHolders')}
         action={
-          <Button isLoading={global.busy} onClick={() => void check()}>
+          <ProgressButton busy={global.busy} isDisabled={global.busy} onClick={() => void check()}>
             {t('people.checkNow')}
-          </Button>
+          </ProgressButton>
         }
       >
         {global.data ? (
@@ -410,7 +448,14 @@ function PersonDrawer({ accountId, seq }: { accountId: string; seq: number | nul
               <DividedListItem key={p.project.id} loose>
                 {/* Inline keeps the link at its own width on the left (a Stack child stretches and centres it). */}
                 <Inline>
-                  <LinkButton onClick={() => go('explore-projects', { projectId: p.project.id })}>
+                  <LinkButton
+                    onClick={() =>
+                      go('explore-projects', {
+                        projectId: p.project.id,
+                        ...(seq ? { seq: String(seq) } : {}),
+                      })
+                    }
+                  >
                     {p.project.key} · {p.project.name}
                   </LinkButton>
                 </Inline>

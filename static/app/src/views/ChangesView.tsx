@@ -1,11 +1,17 @@
 import { sourceCatalog, t, type MessageKey } from '../i18n';
 import EmptyState from '@atlaskit/empty-state';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { Stack, Text } from '@atlaskit/primitives';
 import DynamicTable from '../Table';
 import Tabs, { Tab, TabList, TabPanel } from '@atlaskit/tabs';
 import type { AccessChange, Changes, FactChange } from '../api';
-import { ExportMenu, SearchField, SnapshotPicker, SubjectCell } from '../components';
+import {
+  NoFilterResults,
+  ExportMenu,
+  SearchField,
+  SnapshotPicker,
+  SubjectCell,
+} from '../components';
 import { useCall } from '../data';
 import { downloadCsv, downloadJson, downloadMarkdown, downloadPdf } from '../export/download';
 import { changesJson, jsonFileName, serializeJson } from '../export/json';
@@ -26,6 +32,7 @@ import {
   WrapAnywhere,
   PagePinned,
   staleNotice,
+  useMaxWidth,
 } from '../ui';
 import { FilterBarPhantom, Phantom, SkeletonRoot } from '../skeletons';
 import { SkeletonTable } from '../skeletonTable';
@@ -155,6 +162,8 @@ export function ChangesView() {
   const snaps = useSnapshots();
   const [a, setA] = useState<number | null>(null);
   const [b, setB] = useState<number | null>(null);
+  const [category, setCategory] = useState(0);
+  const narrow = useMaxWidth(900);
   const [all, setAll] = useState(false);
   const latest = status.data?.latest?.seq ?? 0;
   const r = useCall<Changes>('getChanges', { a, b, allPermissions: all, latest });
@@ -162,7 +171,7 @@ export function ChangesView() {
   const [project, setProject] = useState('');
   const [group, setGroup] = useState('');
   const [perm, setPerm] = useState('');
-  const exporter = useExporter();
+  const { run: exporter, busy: exporting } = useExporter();
   const d = r.data;
   const tabbed = Boolean(d?.a && d?.b);
   // While loading, two or more snapshots mean the page will open with tabs: mirror that.
@@ -194,16 +203,17 @@ export function ChangesView() {
     (!project || c.project.id === project) &&
     (!perm || c.permission === perm) &&
     (!group || c.reasons.some((x) => x.includes(`group “${group}”`))) &&
-    (!query ||
+    (!query.trim() ||
       `${c.subject.name} ${c.project.key} ${c.reasons.join(' ')}`
         .toLowerCase()
-        .includes(query.toLowerCase()));
+        .includes(query.trim().toLowerCase()));
   const granted = (d?.granted ?? []).filter(match);
   const revoked = (d?.revoked ?? []).filter(match);
   // Configuration tabs (Groups, Schemes & roles, People) only offer search: the Space, Group
   // and Permission filters belong to the access tabs and are hidden (and not applied) there.
   const facts = (d?.facts ?? []).filter(
-    (f) => !query || `${f.label} ${f.detail}`.toLowerCase().includes(query.toLowerCase()),
+    (f) =>
+      !query.trim() || `${f.label} ${f.detail}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const filtered: Changes | undefined = d ? { ...d, granted, revoked, facts } : undefined;
 
@@ -214,6 +224,7 @@ export function ChangesView() {
       description={meta.description}
       actions={
         <ExportMenu
+          isLoading={exporting}
           isDisabled={!d?.a || !d?.b}
           onCsv={() =>
             void exporter(t('activity.exportChangesCsv'), () => {
@@ -267,7 +278,6 @@ export function ChangesView() {
         allowLatest={false}
         size="medium"
       />
-      <Text color="color.text.subtle">→</Text>
       <SnapshotPicker
         snapshots={list}
         value={b}
@@ -279,39 +289,68 @@ export function ChangesView() {
     </FilterBar>
   );
 
+  const tabs = [
+    t('changes.granted'),
+    t('changes.revoked'),
+    t('changes.groups'),
+    t('changes.schemesRoles'),
+    t('changes.people'),
+  ];
   if (tabbedSkeleton) {
     return (
       <PageFrame header={header} fixed>
-        <PagePinned>
-          {pickers}
-          <Phantom width={360} />
-        </PagePinned>
-        <PageTabs>
-          <Tabs id="changes-tabs">
-            <TabList>
-              <Tab>{t('changes.granted')}</Tab>
-              <Tab>{t('changes.revoked')}</Tab>
-              <Tab>{t('changes.groups')}</Tab>
-              <Tab>{t('changes.schemesRoles')}</Tab>
-              <Tab>{t('changes.people')}</Tab>
-            </TabList>
-            <TabPanel>
-              <PageScroll>
-                <SkeletonRoot>
-                  <FilterBarPhantom controls={4} />
-                  <SkeletonTable
-                    columns={[
-                      t('campaigns.space'),
-                      t('activity.who'),
-                      t('changes.permission'),
-                      t('projects.why'),
-                    ]}
-                  />
-                </SkeletonRoot>
-              </PageScroll>
-            </TabPanel>
-          </Tabs>
-        </PageTabs>
+        {!narrow && (
+          <PagePinned>
+            {pickers}
+            <Phantom width={360} />
+          </PagePinned>
+        )}
+        {narrow ? (
+          <PageScroll>
+            <PagePinned>
+              {pickers}
+              <Phantom width={200} />
+            </PagePinned>
+            <Phantom width={200} />{' '}
+            <SkeletonRoot>
+              <FilterBarPhantom controls={4} />
+              <SkeletonTable
+                columns={[
+                  t('campaigns.space'),
+                  t('activity.who'),
+                  t('changes.permission'),
+                  t('projects.why'),
+                ]}
+              />
+            </SkeletonRoot>
+          </PageScroll>
+        ) : (
+          <PageTabs>
+            <Tabs id="changes-tabs">
+              <TabList>
+                {tabs.map((label) => (
+                  <Tab key={label}>{label}</Tab>
+                ))}
+              </TabList>
+              <TabPanel>
+                <PageScroll>
+                  {' '}
+                  <SkeletonRoot>
+                    <FilterBarPhantom controls={4} />
+                    <SkeletonTable
+                      columns={[
+                        t('campaigns.space'),
+                        t('activity.who'),
+                        t('changes.permission'),
+                        t('projects.why'),
+                      ]}
+                    />
+                  </SkeletonRoot>
+                </PageScroll>
+              </TabPanel>
+            </Tabs>
+          </PageTabs>
+        )}
       </PageFrame>
     );
   }
@@ -342,6 +381,7 @@ export function ChangesView() {
             <NoSnapshot what={t('changes.whatChanged')} headingSize="xsmall" />
           ) : (
             <EmptyState
+              headingLevel={2}
               headingSize="xsmall"
               header={t('changes.oneSnapshotSoFar')}
               description={t('changes.changesCompareTwoSnapshotsSoThe')}
@@ -381,60 +421,97 @@ export function ChangesView() {
       ))}
     </FilterBar>
   );
-  const panel = (content: ReactNode, access = false) => (
-    <TabPanel>
-      <PageScroll>
-        {filters(access)}
-        {content}
-      </PageScroll>
-    </TabPanel>
-  );
   const groupFacts = facts.filter((f) => f.category === 'groups');
   const schemeFacts = facts.filter((f) => f.category === 'schemes' || f.category === 'projects');
   const peopleFacts = facts.filter((f) => f.category === 'people');
 
+  const counts = [
+    granted.length,
+    revoked.length,
+    groupFacts.length,
+    schemeFacts.length,
+    peopleFacts.length,
+  ];
+  const choices = tabs.map((label, value) => ({
+    label: t('changes.tabCount', { label, count: counts[value]! }),
+    value,
+  }));
+  const content = [
+    <AccessTable key="granted" rows={granted} empty={t('changes.noAccessWasGranted')} />,
+    <AccessTable key="revoked" rows={revoked} empty={t('changes.noAccessWasRevoked')} />,
+    <FactTable key="groups" rows={groupFacts} />,
+    <FactTable key="schemes" rows={schemeFacts} />,
+    <FactTable key="people" rows={peopleFacts} />,
+  ];
+  const filteredContent = content.map((child, i) => {
+    const hasFilters = query.trim() || (i < 2 && (project || group || perm));
+    return !counts[i] && hasFilters ? (
+      <NoFilterResults
+        key={child.key}
+        onClear={() => {
+          setQuery('');
+          if (i < 2) {
+            setProject('');
+            setGroup('');
+            setPerm('');
+          }
+        }}
+      />
+    ) : (
+      child
+    );
+  });
+  const comparison = (
+    <PagePinned>
+      {pickers}
+      <Text as="p" color="color.text.subtle">
+        {t('changes.comparingSnapshots', { a: d!.a!.seq, b: d!.b!.seq })} ·{' '}
+        {all
+          ? t('changes.allPermissions')
+          : t('changes.keyPermissionsList', {
+              list: d!.keyPermissions.map(permissionLabel).join(', '),
+            })}
+      </Text>
+    </PagePinned>
+  );
   return (
     <PageFrame notice={staleNotice(r)} header={header} fixed>
-      <PagePinned>
-        {pickers}
-        <Text as="p" color="color.text.subtle">
-          {t('changes.comparingSnapshots', { a: d!.a!.seq, b: d!.b!.seq })} ·{' '}
-          {all
-            ? t('changes.allPermissions')
-            : t('changes.keyPermissionsList', {
-                list: d!.keyPermissions.map(permissionLabel).join(', '),
-              })}
-        </Text>
-      </PagePinned>
-      <PageTabs>
-        <Tabs id="changes-tabs">
-          <TabList>
-            <Tab>
-              {t('changes.tabCount', { label: t('changes.granted'), count: granted.length })}
-            </Tab>
-            <Tab>
-              {t('changes.tabCount', { label: t('changes.revoked'), count: revoked.length })}
-            </Tab>
-            <Tab>
-              {t('changes.tabCount', { label: t('changes.groups'), count: groupFacts.length })}
-            </Tab>
-            <Tab>
-              {t('changes.tabCount', {
-                label: t('changes.schemesRoles'),
-                count: schemeFacts.length,
-              })}
-            </Tab>
-            <Tab>
-              {t('changes.tabCount', { label: t('changes.people'), count: peopleFacts.length })}
-            </Tab>
-          </TabList>
-          {panel(<AccessTable rows={granted} empty={t('changes.noAccessWasGranted')} />, true)}
-          {panel(<AccessTable rows={revoked} empty={t('changes.noAccessWasRevoked')} />, true)}
-          {panel(<FactTable rows={groupFacts} />)}
-          {panel(<FactTable rows={schemeFacts} />)}
-          {panel(<FactTable rows={peopleFacts} />)}
-        </Tabs>
-      </PageTabs>
+      {!narrow && comparison}
+      {narrow ? (
+        <PageScroll>
+          {comparison}
+          <FilterSelect
+            size="fill"
+            label={t('changes.category')}
+            inputId="access-change-category"
+            options={choices}
+            value={choices[category]}
+            onChange={(choice) => {
+              if (choice) setCategory(choice.value);
+            }}
+          />
+          {filters(category < 2)}
+          {filteredContent[category]}
+        </PageScroll>
+      ) : (
+        <PageTabs>
+          <Tabs id="changes-tabs" selected={category} onChange={(i) => setCategory(i)}>
+            <TabList>
+              {choices.map((option) => (
+                <Tab key={option.value}>{option.label}</Tab>
+              ))}
+            </TabList>
+            {filteredContent.map((child, i) => (
+              <TabPanel key={child.key}>
+                <PageScroll>
+                  {filters(i < 2)}
+                  {child}
+                </PageScroll>
+              </TabPanel>
+            ))}
+          </Tabs>
+        </PageTabs>
+      )}
     </PageFrame>
   );
 }

@@ -71,4 +71,23 @@ describe('pdf', () => {
     expect(decoded).toContain('NotoSans');
     expect(decoded).toContain(' Tj');
   });
+
+  it('keeps names in the document even when the report language differs', async () => {
+    const doc = new PdfDoc('Evidence');
+    doc.table(
+      [{ header: 'Reviewer', width: 1 }],
+      [['山田 太郎'], ['김지훈'], ['陳曉明'], ['Łukasz Żak']],
+    );
+    const streams = inflatePdf(await doc.toBytes()).toLowerCase();
+    for (const letter of '山田太郎김지훈陳曉明ŁŻ')
+      expect(streams).toContain(letter.codePointAt(0)!.toString(16).padStart(4, '0'));
+  });
+  it('continues a very long value across pages and does not split a surrogate pair', async () => {
+    const text = '𠮷日'.repeat(60);
+    expect(wrap(text, 8, 8)).toEqual([...text]);
+    const doc = new PdfDoc('Evidence');
+    doc.table([{ header: 'Note', width: 1 }], [['A'.repeat(19000)]]);
+    const pdf = await PDFDocument.load(await doc.toBytes());
+    expect(pdf.getPageCount()).toBeGreaterThan(2);
+  });
 });

@@ -111,7 +111,7 @@ export async function listNotices(opts: {
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const totalRows = await q<{ n: number }>(`SELECT COUNT(*) AS n FROM notice ${clause}`, ...params);
   const rows = await q(
-    `SELECT * FROM notice ${clause} ORDER BY created_at DESC ${limitClause(pageSize)} OFFSET ${offset}`,
+    `SELECT * FROM notice ${clause} ORDER BY created_at DESC, id DESC ${limitClause(pageSize)} OFFSET ${offset}`,
     ...params,
   );
   return { items: rows.map(toNotice), total: Number(totalRows[0]?.n ?? 0) };

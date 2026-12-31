@@ -39,6 +39,7 @@ export function resolveUiLocale(raw: string | null | undefined): UiLocale {
   const language = (parts[0] ?? '').toLowerCase();
   const rest = parts.slice(1).map((p) => p.toUpperCase());
   if (language === 'zh') {
+    if (rest[0] === 'HANS') return 'zh-CN';
     // zh-Hant and zh-TW/HK/MO are Traditional; zh, zh-CN, zh-SG, zh-MY and zh-Hans are Simplified.
     return rest.includes('HANT') || rest.some((p) => ZH_TRADITIONAL.has(p)) ? 'zh-TW' : 'zh-CN';
   }

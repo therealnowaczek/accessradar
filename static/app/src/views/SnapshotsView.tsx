@@ -1,15 +1,17 @@
+import { ProgressIconButton, ProgressButton } from '../ProgressButton';
 import { t } from '../i18n';
 import { snapshotStatLabel } from '../snapshotStats';
 import EmptyState from '@atlaskit/empty-state';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Inline, Stack, Text } from '@atlaskit/primitives';
-import Button, { IconButton } from '@atlaskit/button/new';
+import Button from '@atlaskit/button/default/button';
 import DynamicTable from '../Table';
 import RefreshIcon from '@atlaskit/icon/core/refresh';
-import type { Coverage, Limitations, Snapshot } from '../api';
+import { errorText, type Coverage, type Limitations, type Snapshot } from '../api';
 import { CoverageLimitations, ExportMenu, Hash, Section, SnapshotLozenge } from '../components';
 import { useCall } from '../data';
-import { DrawerBody, LevelDrawer, type DrawerLevel } from '../Drawer';
+import { useInspection } from '../Inspection';
+import { DrawerBody } from '../Drawer';
 import { exportMatrix } from '../export/actions';
 import { downloadCsv } from '../export/download';
 import { coverageOnlyCsv } from '../export/evidence';
@@ -48,7 +50,8 @@ export function SnapshotsView() {
   const meta = navItem('snapshots');
   const snaps = useSnapshots();
   const take = useTakeSnapshot(snaps.reload);
-  const [drawer, setDrawer] = useState<DrawerLevel[]>([]);
+  const inspection = useInspection();
+  const opened = useRef<string>();
   const active = status.data?.active ?? snaps.data?.active ?? null;
   const latest = status.data?.latest?.seq;
   const { refresh, refreshing } = useRefresh(async () => {
@@ -62,19 +65,21 @@ export function SnapshotsView() {
   }, [latest, active?.status]);
 
   const open = (s: Snapshot) =>
-    setDrawer([
-      {
-        key: String(s.seq),
-        title: t('snapshots.snapshotNumber', { seq: s.seq }),
-        description: formatLocal(s.startedAt),
-        content: <SnapshotDrawer seq={s.seq} />,
-      },
-    ]);
+    inspection.show({
+      key: String(s.seq),
+      title: t('snapshots.snapshotNumber', { seq: s.seq }),
+      description: formatLocal(s.startedAt),
+      content: <SnapshotDrawer seq={s.seq} />,
+    });
 
   useEffect(() => {
     const s = snaps.data?.snapshots.find((x) => String(x.seq) === params.seq);
-    if (s && !drawer.length) open(s);
-  }, [snaps.data]);
+    if (!params.seq) opened.current = undefined;
+    if (s && opened.current !== params.seq) {
+      opened.current = params.seq;
+      open(s);
+    }
+  }, [snaps.data, params.seq]);
 
   const list = snaps.data?.snapshots ?? [];
   const header = (
@@ -83,140 +88,153 @@ export function SnapshotsView() {
       description={meta.description}
       actions={
         <>
-          <IconButton
+          <ProgressIconButton
             icon={RefreshIcon}
             label={t('getStarted.refresh')}
-            isLoading={refreshing}
+            busy={refreshing}
             onClick={() => void refresh()}
           />
           {/* No duplicate CTA: with no snapshots the empty state carries "Take snapshot now". */}
           {snaps.data && !list.length && !active ? null : (
-            <Button
+            <ProgressButton
               appearance="primary"
-              isLoading={take.busy}
-              isDisabled={Boolean(active)}
+              busy={take.busy}
+              isDisabled={Boolean(active) || take.blocked}
               onClick={() => void take.run()}
             >
               {t('shared.takeSnapshotNow')}
-            </Button>
+            </ProgressButton>
           )}
         </>
       }
     />
   );
   return (
-    <PageFrame notice={staleNotice(snaps)} header={header}>
-      <Stack space="space.300">
-        {active ? <SnapshotProgress active={active} /> : null}
-        {snaps.error && !snaps.data ? (
-          <ErrorState
-            title={t('snapshots.snapshotsUnavailable')}
-            message={snaps.error}
-            retry={snaps.reload}
-          />
-        ) : !snaps.data ? (
-          <SkeletonRoot>
-            <SkeletonTable
-              columns={[
-                t('alerts.snapshot'),
-                t('campaigns.status'),
-                t('snapshots.trigger'),
-                t('snapshots.duration'),
-                t('snapshots.contents'),
-                t('snapshots.apiCost'),
-              ]}
+    <PageFrame notice={staleNotice(snaps) ?? staleNotice(status)} header={header}>
+      {inspection.render(
+        <Stack space="space.300">
+          {active ? <SnapshotProgress active={active} /> : null}
+          {snaps.error && !snaps.data ? (
+            <ErrorState
+              title={t('snapshots.snapshotsUnavailable')}
+              message={snaps.error}
+              retry={snaps.reload}
             />
-          </SkeletonRoot>
-        ) : !list.length ? (
-          <EmptyState
-            header={t('snapshots.noSnapshotsYet')}
-            description={t('snapshots.aSnapshotRecordsPermissionSchemesRoles')}
-            // R-3.2: while a snapshot runs the header keeps its (disabled) button; no second CTA.
-            primaryAction={
-              active ? undefined : (
-                <Button appearance="primary" isLoading={take.busy} onClick={() => void take.run()}>
-                  {t('shared.takeSnapshotNow')}
-                </Button>
-              )
-            }
-          />
-        ) : (
-          <DynamicTable
-            head={{
-              cells: [
-                { key: 'seq', content: t('alerts.snapshot'), isSortable: true },
-                { key: 'status', content: t('campaigns.status') },
-                { key: 'trigger', content: t('snapshots.trigger') },
-                { key: 'duration', content: t('snapshots.duration') },
-                { key: 'size', content: t('snapshots.contents') },
-                { key: 'cost', content: t('snapshots.apiCost') },
-              ],
-            }}
-            rows={list.map((s) => ({
-              key: String(s.seq),
-              cells: [
-                {
-                  key: s.seq,
-                  content: (
-                    <>
-                      <LinkButton onClick={() => open(s)}>
-                        #{s.seq} · {formatLocal(s.startedAt)}
-                      </LinkButton>
-                      <Text as="p" color="color.text.subtle">
-                        {relative(s.startedAt)}
+          ) : !snaps.data ? (
+            <SkeletonRoot>
+              <SkeletonTable
+                columns={[
+                  t('alerts.snapshot'),
+                  t('campaigns.status'),
+                  t('snapshots.trigger'),
+                  t('snapshots.duration'),
+                  t('snapshots.contents'),
+                  t('snapshots.apiCost'),
+                ]}
+              />
+            </SkeletonRoot>
+          ) : !list.length ? (
+            <EmptyState
+              headingLevel={2}
+              header={t('snapshots.noSnapshotsYet')}
+              description={t('snapshots.aSnapshotRecordsPermissionSchemesRoles')}
+              // R-3.2: while a snapshot runs the header keeps its (disabled) button; no second CTA.
+              primaryAction={
+                active ? undefined : (
+                  <ProgressButton
+                    appearance="primary"
+                    busy={take.busy}
+                    isDisabled={take.blocked}
+                    onClick={() => void take.run()}
+                  >
+                    {t('shared.takeSnapshotNow')}
+                  </ProgressButton>
+                )
+              }
+            />
+          ) : (
+            <DynamicTable
+              {...inspection.table}
+              head={{
+                cells: [
+                  { key: 'seq', content: t('alerts.snapshot'), isSortable: true },
+                  { key: 'status', content: t('campaigns.status') },
+                  { key: 'trigger', content: t('snapshots.trigger') },
+                  { key: 'duration', content: t('snapshots.duration') },
+                  { key: 'size', content: t('snapshots.contents') },
+                  { key: 'cost', content: t('snapshots.apiCost') },
+                ],
+              }}
+              rows={list.map((s) => ({
+                isHighlighted: inspection.current === String(s.seq),
+                key: String(s.seq),
+                cells: [
+                  {
+                    key: s.seq,
+                    content: (
+                      <>
+                        <LinkButton
+                          entityId={String(s.seq)}
+                          current={inspection.current === String(s.seq)}
+                          onClick={() => open(s)}
+                        >
+                          #{s.seq} · {formatLocal(s.startedAt)}
+                        </LinkButton>
+                        <Text as="p" color="color.text.subtle">
+                          {relative(s.startedAt)}
+                        </Text>
+                      </>
+                    ),
+                  },
+                  { key: 'status', content: <SnapshotLozenge status={s.status} /> },
+                  { key: 'trigger', content: TRIGGER[s.trigger] ?? s.trigger },
+                  { key: 'd', content: duration(s.startedAt, s.finishedAt) },
+                  {
+                    key: 'size',
+                    content: s.stats ? (
+                      <Text color="color.text.subtle">
+                        {t('snapshots.contentsSummary', {
+                          spaces: s.stats.project ?? 0,
+                          groups: s.stats.group ?? 0,
+                          people: s.stats.person ?? 0,
+                        })}
                       </Text>
-                    </>
-                  ),
-                },
-                { key: 'status', content: <SnapshotLozenge status={s.status} /> },
-                { key: 'trigger', content: TRIGGER[s.trigger] ?? s.trigger },
-                { key: 'd', content: duration(s.startedAt, s.finishedAt) },
-                {
-                  key: 'size',
-                  content: s.stats ? (
-                    <Text color="color.text.subtle">
-                      {t('snapshots.contentsSummary', {
-                        spaces: s.stats.project ?? 0,
-                        groups: s.stats.group ?? 0,
-                        people: s.stats.person ?? 0,
-                      })}
-                    </Text>
-                  ) : (
-                    <Text color="color.text.subtle">—</Text>
-                  ),
-                },
-                {
-                  key: 'cost',
-                  content: (
-                    <Text color="color.text.subtle">
-                      {t('snapshots.costSummary', {
-                        calls: s.calls,
-                        points: s.points.toLocaleString(getFormatLocale()),
-                      })}
-                    </Text>
-                  ),
-                },
-              ],
-            }))}
-            rowsPerPage={25}
-            defaultPage={1}
-            defaultSortKey="seq"
-            defaultSortOrder="DESC"
-          />
-        )}
-      </Stack>
-      <LevelDrawer
-        levels={drawer}
-        onBack={() => setDrawer((l) => l.slice(0, -1))}
-        onClose={() => setDrawer([])}
-      />
+                    ) : (
+                      <Text color="color.text.subtle">—</Text>
+                    ),
+                  },
+                  {
+                    key: 'cost',
+                    content: (
+                      <Text color="color.text.subtle">
+                        {t('snapshots.costSummary', {
+                          calls: s.calls,
+                          points: s.points.toLocaleString(getFormatLocale()),
+                        })}
+                      </Text>
+                    ),
+                  },
+                ],
+              }))}
+              rowsPerPage={25}
+              defaultPage={1}
+              defaultSortKey="seq"
+              defaultSortOrder="DESC"
+            />
+          )}
+        </Stack>,
+        (key) => {
+          const row = list.find((item) => String(item.seq) === key);
+          if (row) open(row);
+        },
+      )}
     </PageFrame>
   );
 }
 
 function SnapshotDrawer({ seq }: { seq: number }) {
   const { siteUrl } = useApp();
-  const exporter = useExporter();
+  const { run: exporter, busy: exporting } = useExporter();
   const r = useCall<Snapshot & { coverage: Coverage[]; limitations?: Limitations }>('getSnapshot', {
     seq,
   });
@@ -276,7 +294,7 @@ function SnapshotDrawer({ seq }: { seq: number }) {
           ],
           [t('snapshots.engineVersion'), s.engineVersion],
           [t('snapshots.contentHash'), <Hash key="h" value={s.contentHash} />],
-          ...(s.error ? ([[t('toast.error'), s.error]] as Array<[string, string]>) : []),
+          ...(s.error ? ([[t('toast.error'), errorText(s.error)]] as Array<[string, string]>) : []),
         ]}
       />
       {s.stats ? (
@@ -297,6 +315,7 @@ function SnapshotDrawer({ seq }: { seq: number }) {
         >
           <Inline space="space.100" alignBlock="center" shouldWrap>
             <ExportMenu
+              isLoading={exporting}
               label={t('projects.exportAccessMatrix')}
               onCsv={() =>
                 void exporter(t('exportLabel.accessMatrixCsv'), () =>
@@ -324,7 +343,7 @@ function SnapshotDrawer({ seq }: { seq: number }) {
                 void exporter(t('exportLabel.coverageCsv'), () => {
                   downloadCsv(
                     `accessradar_coverage_snapshot-${s.seq}.csv`,
-                    coverageOnlyCsv(s.coverage ?? [], s.limitations, exportContext(siteUrl)),
+                    coverageOnlyCsv(s, s.coverage ?? [], s.limitations, exportContext(siteUrl)),
                   );
                 })
               }

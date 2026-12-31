@@ -55,7 +55,7 @@ function server(rows: Array<Record<string, string>>) {
       };
     }
     if (key === 'getSnapshot') return { ...snapshot, coverage: [], limitations: undefined };
-    if (key === 'getOverview') return { risks: [] };
+    if (key === 'getOverview') return { snapshot, risks: [] };
     if (key === 'logExport') return { logged: true };
     throw new Error(`unexpected ${key}`);
   });
@@ -118,6 +118,35 @@ describe('exportMatrix', () => {
     expect(m.downloadCsv).not.toHaveBeenCalled();
   });
 
+  it('pins risk data to the selected snapshot, including site exports started on latest', async () => {
+    server([row('ARTEST', 'Ann')]);
+    await exportMatrix('csv', null, {});
+    expect(m.call).toHaveBeenCalledWith('getOverview', { seq: 34 });
+  });
+  it.each([
+    'missing space',
+    'wrong space',
+    'wrong revision',
+    'wrong risk data',
+    'missing coverage',
+  ])('stops without a file or export event on %s', async (fault) => {
+    server([row('ARTEST', 'Ann'), row('PAY', 'Bob')]);
+    const ok = m.call.getMockImplementation()!;
+    m.call.mockImplementation(async (key: string, payload: Record<string, unknown>) => {
+      if (key === 'accessMatrix' && payload.projectKey === 'PAY') {
+        if (fault === 'missing space') return { snapshot, data: null };
+        if (fault === 'wrong space') return { snapshot, data: [row('QA', 'Wendy')] };
+        if (fault === 'wrong revision') return { snapshot: { ...snapshot, seq: 42 }, data: [] };
+      }
+      if (fault === 'wrong risk data' && key === 'getOverview')
+        return { snapshot: { ...snapshot, seq: 42 }, risks: [] };
+      if (fault === 'missing coverage' && key === 'getSnapshot') return { ...snapshot };
+      return ok(key, payload);
+    });
+    await expect(exportMatrix('csv', 34, {})).rejects.toThrow('snapshot');
+    expect(m.downloadCsv).not.toHaveBeenCalled();
+    expect(m.call.mock.calls.some(([k]) => k === 'logExport')).toBe(false);
+  });
   it('keeps the export and logs "[ui] logExport failed" when the audit-log write fails', async () => {
     server([row('ARTEST', 'Ann')]);
     const ok = m.call.getMockImplementation()!;
