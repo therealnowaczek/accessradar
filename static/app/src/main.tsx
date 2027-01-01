@@ -147,27 +147,31 @@ function App() {
   }, []);
   if (error)
     return (
-      <ErrorState
-        title={t('main.accessradarCouldNotStart')}
-        message={t('ui.panelRecovery')}
-        retry={load}
-        retryRef={retryButton}
-        retrying={retrying}
-        headingLevel="h1"
-      />
+      <main>
+        <ErrorState
+          title={t('main.accessradarCouldNotStart')}
+          message={t('ui.panelRecovery')}
+          retry={load}
+          retryRef={retryButton}
+          retrying={retrying}
+          headingLevel="h1"
+        />
+      </main>
     );
   // Full-screen-shaped skeleton until the context arrives (never a full-page spinner).
   if (!context) return <AppPhantom />;
   if (context.license && context.license.active !== true) {
     return (
-      <SectionMessage
-        appearance="warning"
-        iconLabel={t('message.warning')}
-        title={t('main.licenseTitle')}
-        headingLevel="h1"
-      >
-        <Text as="p">{t('main.licenseBody')}</Text>
-      </SectionMessage>
+      <main>
+        <SectionMessage
+          appearance="warning"
+          iconLabel={t('message.warning')}
+          title={t('main.licenseTitle')}
+          headingLevel="h1"
+        >
+          <Text as="p">{t('main.licenseBody')}</Text>
+        </SectionMessage>
+      </main>
     );
   }
   const kind = screenFor(context.moduleKey);
