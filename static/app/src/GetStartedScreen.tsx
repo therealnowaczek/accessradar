@@ -1,3 +1,4 @@
+import { watchOnboardingReturn } from './onboardingReturn';
 import { token } from '@atlaskit/tokens';
 import { cssMap } from '@atlaskit/css';
 import { OnboardingColumns } from './OnboardingColumns';
@@ -65,20 +66,7 @@ function GetStartedBody() {
   );
   useEffect(() => {
     if (!waitingForSettings) return;
-    let pending = false;
-    const resume = () => {
-      if (document.hidden || pending) return;
-      pending = true;
-      void reload().finally(() => {
-        pending = false;
-      });
-    };
-    window.addEventListener('focus', resume);
-    document.addEventListener('visibilitychange', resume);
-    return () => {
-      window.removeEventListener('focus', resume);
-      document.removeEventListener('visibilitychange', resume);
-    };
+    return watchOnboardingReturn(reload);
   }, [waitingForSettings, reload]);
   const primary = useRef<HTMLButtonElement>(null);
   const started = useRef(false);
