@@ -958,7 +958,7 @@
   "toast.success": "成功",
   "ui.actionN": "動作 {n}",
   "ui.moreActions": "更多動作",
-  "ui.panelRecovery": "請重試。如果問題持續發生，請聯絡 網站管理員。",
+  "ui.panelRecovery": "如果問題持續發生，請聯絡網站管理員。",
   "ui.thisTabCouldNotBeShown": "無法顯示此索引標籤",
   "ui.tryAgain": "再試一次",
   "reviewPrompt.title": "分享您使用 {appName} 的體驗",

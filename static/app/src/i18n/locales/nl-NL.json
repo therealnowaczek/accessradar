@@ -958,7 +958,7 @@
   "toast.success": "Gelukt",
   "ui.actionN": "Actie {n}",
   "ui.moreActions": "Meer acties",
-  "ui.panelRecovery": "Probeer het opnieuw. Neem contact op met je sitebeheerder als het probleem aanhoudt.",
+  "ui.panelRecovery": "Neem contact op met je sitebeheerder als het probleem aanhoudt.",
   "ui.thisTabCouldNotBeShown": "Dit tabblad kan niet worden getoond",
   "ui.tryAgain": "Opnieuw proberen",
   "reviewPrompt.title": "Deel je ervaring met {appName}",

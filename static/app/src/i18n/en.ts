@@ -478,7 +478,7 @@ export const en = {
   'toast.error': 'Error',
   'toast.success': 'Success',
   'ui.moreActions': 'More actions',
-  'ui.panelRecovery': 'Try again. If the problem continues, contact your site admin.',
+  'ui.panelRecovery': 'If the problem continues, contact your site admin.',
   'ui.thisTabCouldNotBeShown': 'This tab could not be shown',
   'ui.tryAgain': 'Try again',
   'getStarted.snapshotCouldNotStart': 'Snapshot could not start',

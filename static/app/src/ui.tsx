@@ -535,6 +535,7 @@ export function ErrorState({
   retrying?: boolean;
   headingLevel?: 'h1' | 'h2' | 'h3';
 }) {
+  const guidance = message === t('api.somethingWentWrong') ? t('ui.panelRecovery') : message;
   return (
     <SectionMessage
       appearance="error"
@@ -549,7 +550,7 @@ export function ErrorState({
     >
       {retryRef ? (
         <Stack space="space.100">
-          <Text as="p">{message}</Text>
+          <Text as="p">{guidance}</Text>
           <Box>
             <ProgressButton ref={retryRef} onClick={retry} busy={retrying}>
               {t('ui.tryAgain')}
@@ -557,7 +558,7 @@ export function ErrorState({
           </Box>
         </Stack>
       ) : (
-        <Text as="p">{message}</Text>
+        <Text as="p">{guidance}</Text>
       )}
     </SectionMessage>
   );

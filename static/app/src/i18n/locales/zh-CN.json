@@ -958,7 +958,7 @@
   "toast.success": "成功",
   "ui.actionN": "操作 {n}",
   "ui.moreActions": "更多操作",
-  "ui.panelRecovery": "请重试。如果问题仍然存在，请联系 站点管理员。",
+  "ui.panelRecovery": "如果问题仍然存在，请联系站点管理员。",
   "ui.thisTabCouldNotBeShown": "无法显示此选项卡",
   "ui.tryAgain": "重试",
   "reviewPrompt.title": "分享您使用 {appName} 的体验",

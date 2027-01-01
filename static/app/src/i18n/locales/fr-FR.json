@@ -958,7 +958,7 @@
   "toast.success": "Succès",
   "ui.actionN": "Action {n}",
   "ui.moreActions": "Plus d'actions",
-  "ui.panelRecovery": "Réessayez. Si le problème persiste, contactez votre équipe d’administration du site.",
+  "ui.panelRecovery": "Si le problème persiste, contactez votre équipe d’administration du site.",
   "ui.thisTabCouldNotBeShown": "Impossible d'afficher cet onglet",
   "ui.tryAgain": "Réessayer",
   "reviewPrompt.title": "Partagez votre expérience avec {appName}",

@@ -958,7 +958,7 @@
   "toast.success": "Operazione riuscita",
   "ui.actionN": "Azione {n}",
   "ui.moreActions": "Altre azioni",
-  "ui.panelRecovery": "Riprova. Se il problema persiste, contatta chi amministra il sito.",
+  "ui.panelRecovery": "Se il problema persiste, contatta chi amministra il sito.",
   "ui.thisTabCouldNotBeShown": "Impossibile mostrare questa scheda",
   "ui.tryAgain": "Riprova",
   "reviewPrompt.title": "Condividi la tua esperienza con {appName}",

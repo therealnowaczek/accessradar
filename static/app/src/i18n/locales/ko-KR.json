@@ -958,7 +958,7 @@
   "toast.success": "성공",
   "ui.actionN": "작업 {n}",
   "ui.moreActions": "더 많은 작업",
-  "ui.panelRecovery": "다시 시도하세요. 문제가 계속되면 사이트 관리자에게 문의하세요.",
+  "ui.panelRecovery": "문제가 계속되면 사이트 관리자에게 문의하세요.",
   "ui.thisTabCouldNotBeShown": "이 탭을 표시할 수 없습니다",
   "ui.tryAgain": "다시 시도",
   "reviewPrompt.title": "{appName} 사용 경험을 공유해 주세요",

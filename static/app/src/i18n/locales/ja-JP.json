@@ -958,7 +958,7 @@
   "toast.success": "成功",
   "ui.actionN": "アクション {n}",
   "ui.moreActions": "その他の操作",
-  "ui.panelRecovery": "もう一度お試しください。問題が解決しない場合は、サイト管理者にお問い合わせください。",
+  "ui.panelRecovery": "問題が解決しない場合は、サイト管理者にお問い合わせください。",
   "ui.thisTabCouldNotBeShown": "このタブを表示できませんでした",
   "ui.tryAgain": "再試行",
   "reviewPrompt.title": "{appName} の使用感をお聞かせください",

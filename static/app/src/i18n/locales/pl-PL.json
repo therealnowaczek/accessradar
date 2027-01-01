@@ -958,7 +958,7 @@
   "toast.success": "Sukces",
   "ui.actionN": "Akcja {n}",
   "ui.moreActions": "Więcej akcji",
-  "ui.panelRecovery": "Spróbuj ponownie. Jeśli problem się powtórzy, skontaktuj się z administratorem witryny.",
+  "ui.panelRecovery": "Jeśli problem się powtórzy, skontaktuj się z administratorem witryny.",
   "ui.thisTabCouldNotBeShown": "Nie udało się wyświetlić tej karty",
   "ui.tryAgain": "Spróbuj ponownie",
   "reviewPrompt.title": "Podziel się opinią o {appName}",
