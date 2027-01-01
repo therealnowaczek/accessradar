@@ -37,6 +37,29 @@ export function EntityDetailsPanel({
   useLayoutEffect(() => {
     panel.current?.focus({ preventScroll: true });
     panel.current?.scrollIntoView?.({ block: 'nearest' });
+    const details = panel.current;
+    const list = details?.previousElementSibling;
+    if (!details || !list || typeof ResizeObserver === 'undefined') return;
+
+    // A responsive layout can hide the focused row before the browser fires resize.
+    let inList = false;
+    const rememberFocus = () => {
+      inList = list.contains(document.activeElement);
+    };
+    const observer = new ResizeObserver(() => {
+      if (!inList || list.getClientRects().length || !details.getClientRects().length) return;
+      inList = false;
+      const active = document.activeElement;
+      if (document.hasFocus() && (active === document.body || list.contains(active))) {
+        details.focus();
+      }
+    });
+    document.addEventListener('focusin', rememberFocus);
+    observer.observe(list);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('focusin', rememberFocus);
+    };
   }, []);
   useLayoutEffect(() => {
     if (panel.current) panel.current.scrollTop = 0;
