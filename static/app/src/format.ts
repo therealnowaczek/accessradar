@@ -388,15 +388,20 @@ export function parseDateInput(text: string, locale = getFormatLocale()): Date |
   const names = monthNames(locale);
   let month = -1;
   const numbers: string[] = [];
-  for (const token of s.split(/[\s,./-]+/).filter(Boolean)) {
+  // Keep date connectors in their expected positions. Never discard arbitrary short words.
+  const written = /^(es|pt)(-|$)/i.test(locale)
+    ? s.replace(/^(\d{1,2})\s+de\s+([^\s]+)\s+de\s+(\d{4})$/i, '$1 $2 $3')
+    : /^ru(-|$)/i.test(locale)
+      ? s.replace(/(\d{4})\s+г\.?$/i, '$1')
+      : s;
+  for (const token of written.split(/[\s,./-]+/).filter(Boolean)) {
     if (/^\d+$/.test(token)) {
       numbers.push(token);
       continue;
     }
     const found = names.get(fold(token));
     if (found !== undefined && month < 0) month = found;
-    // Short connector words of written dates ("de" in pt/es, "г." in ru) are ignored.
-    else if (found !== undefined || fold(token).length > 2) return null;
+    else return null;
   }
   if (month < 0 || numbers.length !== 2) return null;
   const yearAt = numbers.findIndex((n) => n.length === 4);

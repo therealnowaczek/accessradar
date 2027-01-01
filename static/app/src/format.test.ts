@@ -260,3 +260,11 @@ describe('schedule window in the Jira profile zone', () => {
     ).toBe(0);
   });
 });
+
+it('rejects stray words without dropping valid date connectors', () => {
+  for (const text of ['1 May 2027 to', '31 xx Jan 2027', 'May 1 or 2027', '1 May May 2027'])
+    expect(parseDateInput(text, 'en-US')).toBeNull();
+  expect(parseDateInput('1 de maio de 2027', 'pt-BR')).toEqual(new Date(2027, 4, 1));
+  expect(parseDateInput('1 de mayo de 2027', 'es-ES')).toEqual(new Date(2027, 4, 1));
+  expect(parseDateInput('1 мая 2027 г.', 'ru-RU')).toEqual(new Date(2027, 4, 1));
+});
