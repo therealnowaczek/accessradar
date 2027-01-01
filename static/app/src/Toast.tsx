@@ -1,3 +1,4 @@
+import Heading from '@atlaskit/heading';
 import React, {
   createContext,
   useEffect,
@@ -54,15 +55,19 @@ export function ActionNotice({ page = false }: { page?: boolean }) {
   const { notice, close } = useContext(NoticeContext);
   if (!notice) return null;
   return (
-    <div className={page ? 'page-notice' : undefined} role="alert">
+    <div className={page ? 'page-notice' : undefined}>
       <SectionMessage
         appearance="error"
         iconLabel={t('message.error')}
-        title={notice.title}
-        headingLevel="h2"
+
         actions={<SectionMessageAction onClick={close}>{t('adminNav.close')}</SectionMessageAction>}
       >
-        <Text as="p">{notice.description || t('shared.tryAgainInAMoment')}</Text>
+        <div role="alert">
+          <Heading as="h2" size="small">
+            {notice.title}
+          </Heading>
+          <Text as="p">{notice.description || t('shared.tryAgainInAMoment')}</Text>
+        </div>
       </SectionMessage>
     </div>
   );
