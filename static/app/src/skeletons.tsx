@@ -49,7 +49,7 @@ export function Phantom({
 /** Root of every skeleton: announced once as loading; the blocks inside are aria-hidden. */
 export function SkeletonRoot({ children }: { children: ReactNode }) {
   return (
-    <Box aria-busy="true" aria-label={t('skeletons.loading')}>
+    <Box role="group" aria-busy="true" aria-label={t('skeletons.loading')}>
       <Stack space="space.300">{children}</Stack>
     </Box>
   );
