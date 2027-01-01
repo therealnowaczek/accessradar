@@ -3,7 +3,7 @@ import { ProgressButton } from '../ProgressButton';
 import { t } from '../i18n';
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { Inline, Stack, Text } from '@atlaskit/primitives';
-import DynamicTable from '../Table';
+import DynamicTable, { ListPager } from '../Table';
 import {
   call,
   errorText,
@@ -513,29 +513,7 @@ function GroupDrawer({
       >
         {g.membersStatus === 'collected' ? (
           g.members.length ? (
-            <DividedList>
-              {g.members.slice(0, 500).map((m) => (
-                <DividedListItem key={m.key}>
-                  <SubjectCell
-                    subject={m}
-                    compact
-                    onSelect={() =>
-                      go('explore-people', {
-                        accountId: m.id,
-                        ...(seq ? { seq: String(seq) } : {}),
-                      })
-                    }
-                  />
-                </DividedListItem>
-              ))}
-              {g.members.length > 500 ? (
-                <DividedListItem>
-                  <Text color="color.text.subtle">
-                    {t('groups.moreMembers', { count: g.members.length - 500 })}
-                  </Text>
-                </DividedListItem>
-              ) : null}
-            </DividedList>
+            <GroupMembers key={JSON.stringify([groupId, seq])} members={g.members} seq={seq} />
           ) : (
             <Text as="p" color="color.text.subtle">
               {t('groups.thisGroupHasNoMembers')}
@@ -544,5 +522,59 @@ function GroupDrawer({
         ) : null}
       </Section>
     </DrawerBody>
+  );
+}
+
+const MEMBER_PAGE_SIZE = 25;
+function GroupMembers({ members, seq }: { members: GroupDetail['members']; seq?: number | null }) {
+  const { go } = useApp();
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q
+      ? members.filter((m) => m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q))
+      : members;
+  }, [members, query]);
+  const current = Math.max(1, Math.min(page, Math.ceil(filtered.length / MEMBER_PAGE_SIZE)));
+  const start = (current - 1) * MEMBER_PAGE_SIZE;
+  const search = (text: string) => {
+    setQuery(text);
+    setPage(1);
+  };
+  return (
+    <Stack space="space.100">
+      {members.length > MEMBER_PAGE_SIZE || query ? (
+        <SearchField value={query} onChange={search} label={t('people.searchByNameOrAccountId')} />
+      ) : null}
+      <ListPager
+        label={t('groups.members')}
+        current={current}
+        size={MEMBER_PAGE_SIZE}
+        total={filtered.length}
+        move={setPage}
+      />
+      {filtered.length ? (
+        <DividedList>
+          {filtered.slice(start, start + MEMBER_PAGE_SIZE).map((m) => (
+            <DividedListItem key={m.key}>
+              <SubjectCell
+                subject={m}
+                entityId={m.key}
+                compact
+                onSelect={() =>
+                  go('explore-people', {
+                    accountId: m.id,
+                    ...(seq ? { seq: String(seq) } : {}),
+                  })
+                }
+              />
+            </DividedListItem>
+          ))}
+        </DividedList>
+      ) : (
+        <NoFilterResults headingLevel={3} onClear={() => search('')} />
+      )}
+    </Stack>
   );
 }

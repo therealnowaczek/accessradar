@@ -253,33 +253,14 @@ export default function Table({
                   </Stack>
                 </Box>
               ))}
-              {total > size ? (
-                <Box as="nav" aria-label={label}>
-                  <Inline space="space.100" alignBlock="center" alignInline="end" shouldWrap>
-                    <Box role="status">
-                      <Text color="color.text.subtle">
-                        {t('table.page.range', {
-                          from: offset + 1,
-                          to: Math.min(offset + size, total),
-                          total,
-                        })}
-                      </Text>
-                    </Box>
-                    <IconButton
-                      icon={ChevronLeftIcon}
-                      label={prev}
-                      isDisabled={current === 1 || props.isLoading}
-                      onClick={() => move(current - 1)}
-                    />
-                    <IconButton
-                      icon={ChevronRightIcon}
-                      label={next}
-                      isDisabled={offset + size >= total || props.isLoading}
-                      onClick={() => move(current + 1)}
-                    />
-                  </Inline>
-                </Box>
-              ) : null}
+              <ListPager
+                label={label}
+                current={current}
+                size={size}
+                total={total}
+                loading={props.isLoading}
+                move={move}
+              />
             </Stack>
           </Box>
         ) : (
@@ -301,5 +282,53 @@ export default function Table({
         )}
       </div>
     </>
+  );
+}
+
+export function ListPager({
+  label,
+  current,
+  size,
+  total,
+  loading,
+  move,
+}: {
+  label: string;
+  current: number;
+  size: number;
+  total: number;
+  loading?: boolean;
+  move: (page: number) => void;
+}) {
+  if (total <= size) return null;
+  const offset = (current - 1) * size;
+  const prev = t('table.page.previous'),
+    next = t('table.page.next');
+  return (
+    <Box as="nav" aria-label={label}>
+      <Inline space="space.100" alignBlock="center" alignInline="end" shouldWrap>
+        <Box role="status">
+          <Text color="color.text.subtle">
+            {t('table.page.range', {
+              from: offset + 1,
+              to: Math.min(offset + size, total),
+              total,
+            })}
+          </Text>
+        </Box>
+        <IconButton
+          icon={ChevronLeftIcon}
+          label={prev}
+          isDisabled={current === 1 || loading}
+          onClick={() => move(current - 1)}
+        />
+        <IconButton
+          icon={ChevronRightIcon}
+          label={next}
+          isDisabled={offset + size >= total || loading}
+          onClick={() => move(current + 1)}
+        />
+      </Inline>
+    </Box>
   );
 }
