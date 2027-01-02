@@ -539,7 +539,7 @@
   "projectReview.markedRevoke": "Segnato per la revoca",
   "projectReview.noAssignedReview": "Nessuna revisione assegnata",
   "projectReview.reviewWhoHasKeyPermissionsIn": "Rivedi chi ha permessi chiave in questo progetto. Le decisioni restano in AccessRadar finché un admin di Jira non approva.",
-  "projectReview.revoke": "Revoca",
+  "projectReview.revoke": "Da revocare",
   "projectReview.revokeRemaining": "Revoca i restanti",
   "projectReview.submitReview": "Invia revisione",
   "projectReview.submitWhenEveryItemHasA": "Invia quando ogni elemento ha una decisione. Un admin di Jira firma il pacchetto di evidenze. I delegati non vengono avvisati al di fuori di Jira.",

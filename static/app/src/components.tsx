@@ -484,7 +484,15 @@ export function Section({
 }
 
 type RowAction = { label: string; onClick: () => void | Promise<void>; disabled?: boolean };
-export function RowActions({ name, items }: { name: string; items: RowAction[] }) {
+export function RowActions({
+  name,
+  items,
+  onOpen,
+}: {
+  name: string;
+  items: RowAction[];
+  onOpen?: (trigger: HTMLElement) => void;
+}) {
   const lock = useRef(false);
   const [pending, setPending] = useState<number | null>(null);
   async function run(item: RowAction, index: number) {
@@ -505,6 +513,9 @@ export function RowActions({ name, items }: { name: string; items: RowAction[] }
   const label = t('reviewsView.moreActionsFor', { name });
   return (
     <DropdownMenu
+      onOpenChange={({ isOpen, event }) => {
+        if (isOpen && event?.currentTarget instanceof HTMLElement) onOpen?.(event.currentTarget);
+      }}
       placement="bottom-end"
       shouldRenderToParent
       trigger={({ triggerRef, ...props }) => (

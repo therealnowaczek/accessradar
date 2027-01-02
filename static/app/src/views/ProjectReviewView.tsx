@@ -1,13 +1,12 @@
 import { ProgressButton } from '../ProgressButton';
 import { useDecisionQueue } from '../DecisionQueue';
 import EmptyState from '@atlaskit/empty-state';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Inline, Stack, Text } from '@atlaskit/primitives';
-import Button from '@atlaskit/button/default/button';
 import DynamicTable from '../Table';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { call, errorText, type ReviewItem, type ReviewSummary } from '../api';
-import { SubjectCell, recheckDetail } from '../components';
+import { RowActions, SubjectCell, recheckDetail } from '../components';
 import { useCall } from '../data';
 import { formatLocal, permissionLabel } from '../format';
 import { t } from '../i18n';
@@ -44,6 +43,7 @@ type MyAssignment = {
 };
 
 export function ProjectReviewView() {
+  const trigger = useRef<HTMLElement | null>(null);
   const toast = useToast();
   const mine = useCall<MyAssignment>('getMyAssignment');
   const [busy, setBusy] = useState(false);
@@ -110,7 +110,7 @@ export function ProjectReviewView() {
       title={t('projectReview.accessReview')}
       description={t('projectReview.reviewWhoHasKeyPermissionsIn')}
       actions={
-        d?.assignment && d.access !== 'not-assigned' ? (
+        d?.assignment && !readOnly ? (
           <ProgressButton
             appearance="primary"
             busy={busy}
@@ -217,10 +217,14 @@ export function ProjectReviewView() {
                 )}
               </Text>
               <Text as="p" color="color.text.subtle">
-                {t('projectReview.submitWhenEveryItemHasA')}
+                {d.review.status === 'signed'
+                  ? t('reviews.reviewSigned')
+                  : readOnly
+                    ? t('projectReview.submitted')
+                    : t('projectReview.submitWhenEveryItemHasA')}
               </Text>
             </SectionMessage>
-            {recheck ? (
+            {recheck && !readOnly ? (
               <SectionMessage
                 appearance="warning"
                 iconLabel={t('message.warning')}
@@ -258,7 +262,7 @@ export function ProjectReviewView() {
                   { key: 'who', content: t('activity.who') },
                   { key: 'perm', content: t('exceptions.permissions') },
                   { key: 'decision', content: t('reviews.decision') },
-                  { key: 'actions', content: <ActionsHeader /> },
+                  ...(readOnly ? [] : [{ key: 'actions', content: <ActionsHeader /> }]),
                 ],
               }}
               rows={decidable.map((i) => ({
@@ -308,29 +312,33 @@ export function ProjectReviewView() {
                       <Text color="color.text.subtle">—</Text>
                     ),
                   },
-                  {
-                    key: 'a',
-                    content: (
-                      <Inline as="span" space="space.075" alignBlock="center" shouldWrap>
-                        <Button
-                          appearance="subtle"
-                          isDisabled={queue.locked}
-                          aria-label={t('projectReview.keep') + ' · ' + i.subject.name}
-                          onClick={() => queue.askSingle(i, 'keep')}
-                        >
-                          {t('projectReview.keep')}
-                        </Button>
-                        <Button
-                          appearance="subtle"
-                          isDisabled={queue.locked}
-                          aria-label={t('queue.mark') + ' · ' + i.subject.name}
-                          onClick={() => queue.askSingle(i, 'revoke')}
-                        >
-                          {t('queue.mark')}
-                        </Button>
-                      </Inline>
-                    ),
-                  },
+                  ...(readOnly
+                    ? []
+                    : [
+                        {
+                          key: 'a',
+                          content: (
+                            <RowActions
+                              name={i.subject.name}
+                              onOpen={(el) => {
+                                trigger.current = el;
+                              }}
+                              items={[
+                                {
+                                  label: t('projectReview.keep'),
+                                  disabled: queue.locked,
+                                  onClick: () => queue.askSingle(i, 'keep', trigger.current),
+                                },
+                                {
+                                  label: t('queue.mark'),
+                                  disabled: queue.locked,
+                                  onClick: () => queue.askSingle(i, 'revoke', trigger.current),
+                                },
+                              ]}
+                            />
+                          ),
+                        },
+                      ]),
                 ],
               }))}
               rowsPerPage={50}

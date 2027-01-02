@@ -539,7 +539,7 @@
   "projectReview.markedRevoke": "取り消しとしてマーク済み",
   "projectReview.noAssignedReview": "割り当てられたレビューはありません",
   "projectReview.reviewWhoHasKeyPermissionsIn": "このプロジェクトで主要な権限を持つユーザーをレビューします。決定内容は、Jira 管理者が署名するまで AccessRadar 内に保持されます。",
-  "projectReview.revoke": "取り消し",
+  "projectReview.revoke": "削除候補",
   "projectReview.revokeRemaining": "残りを取り消し",
   "projectReview.submitReview": "レビューを送信",
   "projectReview.submitWhenEveryItemHasA": "すべての項目に決定が入ったら送信してください。エビデンスパックには Jira 管理者が署名します。委任先には Jira 外で通知されません。",

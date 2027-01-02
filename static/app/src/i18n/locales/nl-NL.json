@@ -539,7 +539,7 @@
   "projectReview.markedRevoke": "Gemarkeerd om in te trekken",
   "projectReview.noAssignedReview": "Geen toegewezen beoordeling",
   "projectReview.reviewWhoHasKeyPermissionsIn": "Beoordeel wie sleutelmachtigingen heeft in dit project. Beslissingen blijven in AccessRadar totdat een Jira-beheerder ondertekent.",
-  "projectReview.revoke": "Intrekken",
+  "projectReview.revoke": "In te trekken",
   "projectReview.revokeRemaining": "Resterende intrekken",
   "projectReview.submitReview": "Beoordeling indienen",
   "projectReview.submitWhenEveryItemHasA": "Dien in wanneer elk item een beslissing heeft. Een Jira-beheerder ondertekent het bewijspakket. Gedelegeerden worden niet buiten Jira op de hoogte gebracht.",

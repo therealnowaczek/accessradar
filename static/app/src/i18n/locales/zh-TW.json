@@ -539,7 +539,7 @@
   "projectReview.markedRevoke": "標記為撤銷",
   "projectReview.noAssignedReview": "沒有指派的審查",
   "projectReview.reviewWhoHasKeyPermissionsIn": "審查誰在此專案中具有關鍵權限。在 Jira 管理員簽核前，決定會保留在 AccessRadar 中。",
-  "projectReview.revoke": "撤銷",
+  "projectReview.revoke": "標記為待移除",
   "projectReview.revokeRemaining": "撤銷其餘項目",
   "projectReview.submitReview": "提交審查",
   "projectReview.submitWhenEveryItemHasA": "每個項目都有決定後再提交。由 Jira 管理員簽核證據包。不會在 Jira 之外通知受委派者。",

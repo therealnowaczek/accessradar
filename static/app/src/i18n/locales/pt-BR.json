@@ -539,7 +539,7 @@
   "projectReview.markedRevoke": "Marcado para revogar",
   "projectReview.noAssignedReview": "Nenhuma revisão atribuída",
   "projectReview.reviewWhoHasKeyPermissionsIn": "Revise quem tem permissões-chave neste projeto. As decisões permanecem no AccessRadar até que um administrador do Jira assine.",
-  "projectReview.revoke": "Revogar",
+  "projectReview.revoke": "A revogar",
   "projectReview.revokeRemaining": "Revogar restantes",
   "projectReview.submitReview": "Enviar revisão",
   "projectReview.submitWhenEveryItemHasA": "Envie quando todos os itens tiverem uma decisão. Um administrador do Jira assina o pacote de evidências. Os delegados não são notificados fora do Jira.",

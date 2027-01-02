@@ -338,7 +338,7 @@ export const en = {
   'projectReview.keepRemaining': 'Keep remaining',
   'projectReview.reviewWhoHasKeyPermissionsIn':
     'Review who has key permissions in this space. Decisions stay in AccessRadar until a Jira admin signs.',
-  'projectReview.revoke': 'Revoke',
+  'projectReview.revoke': 'Marked for removal',
   'projectReview.revokeRemaining': 'Revoke remaining',
   'projectReview.submitReview': 'Submit review',
   'projectReview.submitWhenEveryItemHasA':

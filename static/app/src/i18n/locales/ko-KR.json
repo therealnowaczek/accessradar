@@ -539,7 +539,7 @@
   "projectReview.markedRevoke": "철회로 표시됨",
   "projectReview.noAssignedReview": "할당된 검토 없음",
   "projectReview.reviewWhoHasKeyPermissionsIn": "이 프로젝트에서 누가 주요 권한을 가지고 있는지 검토하세요. Jira 관리자가 서명할 때까지 결정은 AccessRadar에 유지됩니다.",
-  "projectReview.revoke": "철회",
+  "projectReview.revoke": "회수 대상",
   "projectReview.revokeRemaining": "나머지 철회",
   "projectReview.submitReview": "검토 제출",
   "projectReview.submitWhenEveryItemHasA": "모든 항목에 결정이 있으면 제출하세요. Jira 관리자가 증빙 패키지에 서명합니다. 위임받은 사용자에게는 Jira 외부로 알림이 전송되지 않습니다.",

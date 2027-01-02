@@ -539,7 +539,7 @@
   "projectReview.markedRevoke": "Zum Entziehen markiert",
   "projectReview.noAssignedReview": "Keine zugewiesene Prüfung",
   "projectReview.reviewWhoHasKeyPermissionsIn": "Prüfen Sie, wer in diesem Projekt Schlüsselberechtigungen hat. Entscheidungen bleiben in AccessRadar, bis ein Jira-Admin abzeichnet.",
-  "projectReview.revoke": "Entziehen",
+  "projectReview.revoke": "Zum Entzug markiert",
   "projectReview.revokeRemaining": "Übrige entziehen",
   "projectReview.submitReview": "Prüfung einreichen",
   "projectReview.submitWhenEveryItemHasA": "Reichen Sie ein, sobald jeder Eintrag eine Entscheidung hat. Ein Jira-Admin zeichnet das Nachweispaket ab. Delegierte werden außerhalb von Jira nicht benachrichtigt.",

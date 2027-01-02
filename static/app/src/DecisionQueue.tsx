@@ -350,9 +350,16 @@ export function useDecisionQueue({
       return next;
     });
   };
-  const ask = (targets: ReviewItem[], action: Action, here: number, single = false) => {
+  const ask = (
+    targets: ReviewItem[],
+    action: Action,
+    here: number,
+    single = false,
+    trigger?: HTMLElement | null,
+  ) => {
     if (!ready || !targets.length || request) return;
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    opener.current =
+      trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setRequest({ targets, action, here, single });
   };
   const refresh = async () => {
@@ -578,6 +585,7 @@ export function useDecisionQueue({
     clear,
     locked: !ready,
     progress: !!progress,
-    askSingle: (item: ReviewItem, action: Action) => ask([item], action, 1, true),
+    askSingle: (item: ReviewItem, action: Action, trigger: HTMLElement | null) =>
+      ask([item], action, 1, true, trigger),
   };
 }

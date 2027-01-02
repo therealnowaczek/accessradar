@@ -539,7 +539,7 @@
   "projectReview.markedRevoke": "Marqué à révoquer",
   "projectReview.noAssignedReview": "Aucune revue affectée",
   "projectReview.reviewWhoHasKeyPermissionsIn": "Passez en revue qui détient les permissions clés dans cet espace. Les décisions restent dans AccessRadar jusqu'à la validation par un administrateur Jira.",
-  "projectReview.revoke": "Révoquer",
+  "projectReview.revoke": "À retirer",
   "projectReview.revokeRemaining": "Révoquer le reste",
   "projectReview.submitReview": "Soumettre la revue",
   "projectReview.submitWhenEveryItemHasA": "Soumettez lorsque chaque élément a une décision. Un administrateur Jira valide le dossier de preuves. Les délégués ne sont pas notifiés en dehors de Jira.",
