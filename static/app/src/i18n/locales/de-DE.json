@@ -208,6 +208,7 @@
   "components.spreadsheetUtf8": "Tabelle, UTF-8",
   "components.statusComplete": "Abgeschlossen",
   "components.statusFailed": "Fehlgeschlagen",
+  "overview.partialCount": "Unvollständige Daten",
   "components.statusPartial": "Unvollständig",
   "components.statusQueued": "In Warteschlange",
   "components.statusRunning": "Läuft",

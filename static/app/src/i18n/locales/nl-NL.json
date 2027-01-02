@@ -208,6 +208,7 @@
   "components.spreadsheetUtf8": "Spreadsheet, UTF-8",
   "components.statusComplete": "Voltooid",
   "components.statusFailed": "Mislukt",
+  "overview.partialCount": "Onvolledige gegevens",
   "components.statusPartial": "Gedeeltelijk",
   "components.statusQueued": "In wachtrij",
   "components.statusRunning": "Wordt uitgevoerd",

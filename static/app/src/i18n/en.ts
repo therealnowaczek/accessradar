@@ -769,6 +769,7 @@ export const en = {
   'getStarted.snapshotRunningLeavePage': 'Snapshot #{seq} is running. You can leave this page.',
   'getStarted.stepsComplete': '{done} of {total} steps complete',
   'components.statusComplete': 'Complete',
+  'overview.partialCount': 'Partial data',
   'components.statusPartial': 'Partial',
   'components.statusRunning': 'Running',
   'components.statusQueued': 'Queued',

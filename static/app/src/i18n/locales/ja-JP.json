@@ -208,6 +208,7 @@
   "components.spreadsheetUtf8": "スプレッドシート、UTF-8",
   "components.statusComplete": "完了",
   "components.statusFailed": "失敗",
+  "overview.partialCount": "一部のデータのみ",
   "components.statusPartial": "一部のみ",
   "components.statusQueued": "待機中",
   "components.statusRunning": "実行中",

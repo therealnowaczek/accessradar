@@ -208,6 +208,7 @@
   "components.spreadsheetUtf8": "試算表，UTF-8",
   "components.statusComplete": "完成",
   "components.statusFailed": "失敗",
+  "overview.partialCount": "資料不完整",
   "components.statusPartial": "部分完成",
   "components.statusQueued": "已排入佇列",
   "components.statusRunning": "執行中",

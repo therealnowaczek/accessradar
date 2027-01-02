@@ -350,7 +350,7 @@ export function OverviewView() {
                         },
                         {
                           key: 'count',
-                          content: r.partial && !r.count ? 'partial' : r.count,
+                          content: r.partial && !r.count ? t('overview.partialCount') : r.count,
                         },
                       ],
                     }))}

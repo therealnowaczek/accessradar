@@ -208,6 +208,7 @@
   "components.spreadsheetUtf8": "Hoja de cálculo, UTF-8",
   "components.statusComplete": "Completa",
   "components.statusFailed": "Fallida",
+  "overview.partialCount": "Datos parciales",
   "components.statusPartial": "Parcial",
   "components.statusQueued": "En cola",
   "components.statusRunning": "En ejecución",

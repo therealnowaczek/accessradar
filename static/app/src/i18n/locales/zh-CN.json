@@ -208,6 +208,7 @@
   "components.spreadsheetUtf8": "电子表格,UTF-8",
   "components.statusComplete": "已完成",
   "components.statusFailed": "失败",
+  "overview.partialCount": "数据不完整",
   "components.statusPartial": "不完整",
   "components.statusQueued": "已排队",
   "components.statusRunning": "运行中",

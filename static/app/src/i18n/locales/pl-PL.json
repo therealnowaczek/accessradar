@@ -208,6 +208,7 @@
   "components.spreadsheetUtf8": "Arkusz kalkulacyjny, UTF-8",
   "components.statusComplete": "Ukończona",
   "components.statusFailed": "Nieudana",
+  "overview.partialCount": "Niepełne dane",
   "components.statusPartial": "Częściowa",
   "components.statusQueued": "W kolejce",
   "components.statusRunning": "W toku",
