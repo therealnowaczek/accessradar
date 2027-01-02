@@ -570,7 +570,7 @@
   "projects.spacesUnavailable": "プロジェクトを利用できません",
   "projects.teamManaged": "チーム管理対象",
   "projects.through": "経由",
-  "projects.unreadGroups": "未取得のグループ {count} 件",
+  "projects.unreadGroups": "メンバー不明のグループ：{count}",
   "projects.whoHasAccessToEachSpace": "各プロジェクトに誰がアクセスできるか",
   "projects.why": "理由",
   "projects.why2": "理由は?",

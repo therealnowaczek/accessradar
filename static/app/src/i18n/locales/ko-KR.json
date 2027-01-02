@@ -570,7 +570,7 @@
   "projects.spacesUnavailable": "프로젝트를 사용할 수 없습니다",
   "projects.teamManaged": "팀 관리형",
   "projects.through": "경로",
-  "projects.unreadGroups": "읽지 않은 그룹 {count}개",
+  "projects.unreadGroups": "멤버를 알 수 없는 그룹: {count}",
   "projects.whoHasAccessToEachSpace": "각 프로젝트에 누가 접근할 수 있는지",
   "projects.why": "이유",
   "projects.why2": "이유는?",

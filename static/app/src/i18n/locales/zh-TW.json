@@ -570,7 +570,7 @@
   "projects.spacesUnavailable": "無法使用專案",
   "projects.teamManaged": "團隊管理",
   "projects.through": "途徑",
-  "projects.unreadGroups": "{count} 個未讀取的群組",
+  "projects.unreadGroups": "成員未知的群組：{count}",
   "projects.whoHasAccessToEachSpace": "誰可存取各專案",
   "projects.why": "原因",
   "projects.why2": "為什麼？",

@@ -110,6 +110,21 @@ describe('localized counts', () => {
         expect(t('groups.membersJoined', { count })).toContain(digits);
         expect(t('groups.membersLeft', { count })).toContain(digits);
       }
+      for (const count of [0, 1, 2, 5, 12, 22, 12022]) {
+        expect(t('projects.unreadGroups', { count })).toContain(
+          t('projects.groupsWithUnknownMembers'),
+        );
+        for (const key of [
+          'projects.unreadGroups',
+          'reviews.aiDone',
+          'policies.kpiActiveHint',
+        ] as const) {
+          expect(t(key, { count })).toContain(number.format(count));
+        }
+        const summary = t('groups.trackedSummary', { changed: count, tracked: 12345 });
+        expect(summary).toContain(number.format(count));
+        expect(summary).toContain(number.format(12345));
+      }
       const selected = t('queue.selected', { selected: 12012, total: 12022 });
       expect(selected).toContain(number.format(12012));
       expect(selected).toContain(number.format(12022));

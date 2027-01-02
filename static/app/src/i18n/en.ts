@@ -1100,7 +1100,7 @@ export const en = {
   'people.groupsCount': 'Groups ({count})',
   'people.spacesCount': 'Spaces ({count})',
   'projects.appAccountCount': '{count, plural, one {# app account} other {# app accounts}}',
-  'projects.unreadGroups': '{count} unread groups',
+  'projects.unreadGroups': 'Groups with unknown members: {count}',
   'projects.whyThisGroupHasAccess': 'Why this group has access to {key}',
   'projects.whyTheyHaveAccess': 'Why they have access to {key}',
   'projects.perSpacePermissions': 'per-space permissions',
@@ -1142,7 +1142,7 @@ export const en = {
   'groups.trackedTitle': 'Tracked groups this week',
   'groups.trackedDescription':
     'What tracked groups can reach now compared with a week ago, from the weekly digest.',
-  'groups.trackedSummary': '{changed} of {tracked} tracked groups changed',
+  'groups.trackedSummary': 'Tracked groups with changes: {changed}/{tracked}',
   'groups.trackedNone': 'No tracked group changed this week.',
   'groups.trackedGone': 'No longer in the latest snapshot (deleted or renamed).',
   'groups.reachAdded': 'Now reaches {space}: {permissions}',
@@ -1229,7 +1229,7 @@ export const en = {
   'reviews.aiBody':
     'Advice only, based on roles, group names and existing risk flags. No names, emails or account ids are sent, and the model runs on Atlassian (Forge LLMs). You decide every item.',
   'reviews.aiClear': 'Clear suggestions',
-  'reviews.aiDone': 'Suggestions ready for {count} items',
+  'reviews.aiDone': 'Items with suggestions: {count}',
   'reviews.aiFailed': 'AI suggestions unavailable',
   'reviews.aiPriority.high': 'AI: look first',
   'reviews.aiPriority.medium': 'AI: look next',
@@ -1785,7 +1785,7 @@ export const en = {
   'policies.formDescription':
     'AccessRadar checks rules against the latest snapshot without fetching more data from Jira.',
   'policies.kpiActive': 'Active policies',
-  'policies.kpiActiveHint': '{count} policies in total',
+  'policies.kpiActiveHint': 'Total policies: {count}',
   'policies.kpiLastEvaluated': 'Last evaluated',
   'policies.kpiLastEvaluatedHint': 'Against snapshot #{seq}',
   'policies.kpiLastEvaluatedNever': 'Runs after each snapshot and daily',

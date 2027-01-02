@@ -570,7 +570,7 @@
   "projects.spacesUnavailable": "项目不可用",
   "projects.teamManaged": "团队管理",
   "projects.through": "通过",
-  "projects.unreadGroups": "{count} 个未读取的用户组",
+  "projects.unreadGroups": "成员未知的用户组：{count}",
   "projects.whoHasAccessToEachSpace": "谁可以访问每个项目",
   "projects.why": "原因",
   "projects.why2": "为什么?",

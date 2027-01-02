@@ -276,9 +276,9 @@ export function ProjectsView() {
                           <Pill tone="danger">{t('components.anonymous')}</Pill>
                         ) : null}
                         {p.unexpanded ? (
-                          <Pill tone="warning">
+                          <Text color="color.text.warning" weight="medium">
                             {t('projects.unreadGroups', { count: p.unexpanded })}
-                          </Pill>
+                          </Text>
                         ) : null}
                         {p.conditional ? (
                           <Pill tone="discovery">{t('components.workItemDependent')}</Pill>
