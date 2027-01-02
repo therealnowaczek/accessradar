@@ -1620,7 +1620,7 @@
   "table.page.next": "Successiva",
   "table.page.range": "{from}-{to} di {total}",
   "table.search.clear": "Cancella ricerca",
-  "table.filter.clear": "Cancella filtri",
+  "table.filter.clear": "Rimuovi filtri",
   "action.inProgress": "{action}, in corso",
   "ui.loading": "Caricamento",
   "ui.options.none": "Nessuna opzione corrispondente",
