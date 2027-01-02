@@ -1008,6 +1008,7 @@
   "sample.colVia": "액세스 경로",
   "sample.colWhy": "중요한 이유",
   "sample.colDecision": "결정",
+  "sample.clearDecision": "결정 지우기",
   "sample.keep": "유지",
   "sample.revoke": "취소",
   "sample.exception": "예외",

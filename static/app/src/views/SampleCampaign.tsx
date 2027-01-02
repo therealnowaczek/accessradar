@@ -4,7 +4,8 @@ import Button from '@atlaskit/button/default/button';
 import ProgressBar from '@atlaskit/progress-bar';
 import SectionMessage from '@atlaskit/section-message';
 import { call, errorText } from '../api';
-import { Section } from '../components';
+import { ActionsHeader } from '../skeletonTable';
+import { RowActions, Section } from '../components';
 import { useCall } from '../data';
 import { useConfirm } from '../Confirm';
 import { t, type MessageKey } from '../i18n';
@@ -132,6 +133,7 @@ export function SampleCampaign({ advanced }: { advanced: boolean }) {
               { key: 'via', content: t('sample.colVia') },
               { key: 'why', content: t('sample.colWhy') },
               { key: 'decision', content: t('sample.colDecision') },
+              ...(!done ? [{ key: 'actions', content: <ActionsHeader /> }] : []),
             ],
           }}
           rows={sample.items.map((i) => ({
@@ -161,9 +163,9 @@ export function SampleCampaign({ advanced }: { advanced: boolean }) {
                 content: i.flags.length ? (
                   <Inline as="span" space="space.050" shouldWrap>
                     {i.flags.map((f) => (
-                      <Pill key={f} tone="warning">
+                      <Text key={f} color="color.text.warning" weight="medium">
                         {t(`sample.flag.${f}` as MessageKey)}
-                      </Pill>
+                      </Text>
                     ))}
                   </Inline>
                 ) : (
@@ -173,27 +175,51 @@ export function SampleCampaign({ advanced }: { advanced: boolean }) {
               {
                 key: i.decision ?? '',
                 content: (
-                  <Inline as="span" space="space.050" shouldWrap>
-                    {DECISIONS.map((d) => (
-                      <Button
-                        key={d}
-                        spacing="compact"
-                        isSelected={i.decision === d}
-                        aria-pressed={i.decision === d}
-                        isDisabled={busy || done}
-                        onClick={() =>
-                          void act('decideSample', {
-                            id: i.id,
-                            decision: i.decision === d ? null : d,
-                          })
-                        }
-                      >
-                        {t(`sample.${d}` as MessageKey)}
-                      </Button>
-                    ))}
-                  </Inline>
+                  <Text>
+                    {i.decision === 'revoke'
+                      ? t('projectReview.revoke')
+                      : i.decision === 'keep'
+                        ? t('sample.keep')
+                        : i.decision === 'exception'
+                          ? t('sample.exception')
+                          : t('reviews.undecided')}
+                  </Text>
                 ),
               },
+              ...(!done
+                ? [
+                    {
+                      key: 'actions',
+                      content: (
+                        <RowActions
+                          name={i.person}
+                          items={[
+                            ...DECISIONS.filter((d) => d !== i.decision).map((d) => ({
+                              label:
+                                d === 'revoke'
+                                  ? t('queue.mark')
+                                  : d === 'keep'
+                                    ? t('sample.keep')
+                                    : t('sample.exception'),
+                              disabled: busy,
+                              onClick: () => act('decideSample', { id: i.id, decision: d }),
+                            })),
+                            ...(i.decision
+                              ? [
+                                  {
+                                    label: t('sample.clearDecision'),
+                                    disabled: busy,
+                                    onClick: () =>
+                                      act('decideSample', { id: i.id, decision: null }),
+                                  },
+                                ]
+                              : []),
+                          ]}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
             ],
           }))}
           rowsPerPage={50}

@@ -1165,6 +1165,7 @@ export const en = {
   'sample.colVia': 'Access through',
   'sample.colWhy': 'Why it matters',
   'sample.colDecision': 'Decision',
+  'sample.clearDecision': 'Clear decision',
   'sample.keep': 'Keep',
   'sample.revoke': 'Revoke',
   'sample.exception': 'Exception',

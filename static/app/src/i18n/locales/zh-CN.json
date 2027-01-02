@@ -1008,6 +1008,7 @@
   "sample.colVia": "访问途径",
   "sample.colWhy": "为何重要",
   "sample.colDecision": "决定",
+  "sample.clearDecision": "清除决定",
   "sample.keep": "保留",
   "sample.revoke": "撤销",
   "sample.exception": "例外",

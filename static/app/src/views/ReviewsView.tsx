@@ -1345,7 +1345,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
                                 onClick: () => openNote(i, 'keep'),
                               },
                               {
-                                label: t('reviews.revoke'),
+                                label: t('queue.mark'),
                                 disabled: queue.locked,
                                 onClick: () => openNote(i, 'revoke'),
                               },
@@ -1546,7 +1546,7 @@ function ItemDrawer({
                   {
                     name: 'decision',
                     value: 'revoke',
-                    label: t('reviews.revokeRemoveThisAccessInJira'),
+                    label: t('queue.mark'),
                   },
                   {
                     name: 'decision',

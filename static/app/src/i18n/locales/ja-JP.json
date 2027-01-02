@@ -1008,6 +1008,7 @@
   "sample.colVia": "アクセス経路",
   "sample.colWhy": "注意すべき理由",
   "sample.colDecision": "判断",
+  "sample.clearDecision": "判断をクリア",
   "sample.keep": "維持",
   "sample.revoke": "取り消す",
   "sample.exception": "例外",

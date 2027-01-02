@@ -1008,6 +1008,7 @@
   "sample.colVia": "Accès via",
   "sample.colWhy": "Pourquoi c'est important",
   "sample.colDecision": "Décision",
+  "sample.clearDecision": "Effacer la décision",
   "sample.keep": "Conserver",
   "sample.revoke": "Révoquer",
   "sample.exception": "Exception",

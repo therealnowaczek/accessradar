@@ -1008,6 +1008,7 @@
   "sample.colVia": "存取途徑",
   "sample.colWhy": "為何重要",
   "sample.colDecision": "決定",
+  "sample.clearDecision": "清除決定",
   "sample.keep": "保留",
   "sample.revoke": "撤銷",
   "sample.exception": "例外",
