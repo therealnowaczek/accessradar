@@ -325,7 +325,7 @@ export function ChangesView() {
             </SkeletonRoot>
           </PageScroll>
         ) : (
-          <PageTabs>
+          <PageTabs label={t('changes.category')}>
             <Tabs id="changes-tabs">
               <TabList>
                 {tabs.map((label) => (
@@ -494,7 +494,7 @@ export function ChangesView() {
           {filteredContent[category]}
         </PageScroll>
       ) : (
-        <PageTabs>
+        <PageTabs label={t('changes.category')}>
           <Tabs id="changes-tabs" selected={category} onChange={(i) => setCategory(i)}>
             <TabList>
               {choices.map((option) => (

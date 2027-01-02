@@ -18,6 +18,7 @@ import {
   isValidElement,
   useEffect,
   useId,
+  useCallback,
   useRef,
   useState,
   type Ref,
@@ -164,12 +165,23 @@ export function PageScroll({ children }: { children: ReactNode }) {
 
 /**
  * Page with tabs (use inside `PageFrame fixed` with `PageHeader flush`):
- * `<PageTabs><Tabs><TabList>…</TabList><TabPanel><PageScroll>…</PageScroll></TabPanel></Tabs></PageTabs>`.
+ * `<PageTabs label={label}><Tabs><TabList>…</TabList><TabPanel><PageScroll>…</PageScroll></TabPanel></Tabs></PageTabs>`.
  * TabList is the first direct child of Tabs (Atlaskit contract); styles.css pins it and adds the
  * fade under its line.
  */
-export function PageTabs({ children }: { children: ReactNode }) {
-  return <div className="page-tabs">{children}</div>;
+export function PageTabs({ label, children }: { label: string; children: ReactNode }) {
+  // ADS TabList accepts only children. Name the local list, including while loading.
+  const nameList = useCallback(
+    (node: HTMLDivElement | null) => {
+      node?.querySelector('[role="tablist"]')?.setAttribute('aria-label', label);
+    },
+    [label],
+  );
+  return (
+    <div ref={nameList} className="page-tabs">
+      {children}
+    </div>
+  );
 }
 
 /** Content pinned between the page header and the tab bar (pickers, a summary line). */
