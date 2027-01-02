@@ -1,3 +1,4 @@
+import { EntityLabel } from './EntityLabel';
 import { RadioGroup } from '@atlaskit/radio';
 import { useNavigationResizeFocus } from './useNavigationResizeFocus';
 import { ProgressButton } from './ProgressButton';
@@ -622,9 +623,9 @@ export function LinkButton({
       iconAfter={opensDetails && !entityId ? ChevronRightIcon : undefined}
     >
       {entityId ? (
-        <Text color="color.link" weight="medium">
+        <EntityLabel selected={!!current} disabled={isDisabled}>
           {children}
-        </Text>
+        </EntityLabel>
       ) : (
         children
       )}
