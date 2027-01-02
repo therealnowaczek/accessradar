@@ -146,3 +146,19 @@ it('keeps the Jira catalog when a pending browser locale becomes stale', async (
   await startup;
   expect(t('skeletons.loading')).toBe(en['skeletons.loading']);
 });
+
+it('uses Polish case forms for incomplete areas and group membership changes', async () => {
+  try {
+    await loadLocale('pl-PL');
+    for (const count of [1, 2, 5, 12, 22]) {
+      const area = count === 1 ? 'obszaru' : 'obszarów';
+      expect(t('shared.areasCouldNotBeRead', { count })).toContain(`z ${count} ${area}`);
+      const members = count === 1 ? 'osoba' : [2, 22].includes(count) ? 'osoby' : 'osób';
+      for (const key of ['groups.membersJoined', 'groups.membersLeft'] as const) {
+        expect(t(key, { count })).toContain(`${count} ${members}`);
+      }
+    }
+  } finally {
+    setCatalog(en);
+  }
+});
