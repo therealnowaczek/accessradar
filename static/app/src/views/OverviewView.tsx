@@ -1,9 +1,10 @@
 import { ProgressIconButton, ProgressButton } from '../ProgressButton';
 import { t } from '../i18n';
 import EmptyState from '@atlaskit/empty-state';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Box, Stack, Text } from '@atlaskit/primitives';
 import Button from '@atlaskit/button/default/button';
+import { useInspection } from '../Inspection';
 import DynamicTable from '../Table';
 import RefreshIcon from '@atlaskit/icon/core/refresh';
 import SectionMessage from '@atlaskit/section-message';
@@ -84,12 +85,66 @@ export function OverviewView() {
   const latest = status.data?.latest?.seq ?? 0;
   const ov = useCall<Overview>('getOverview', { latest });
   const take = useTakeSnapshot(ov.reload);
+  const inspection = useInspection();
   const [drawer, setDrawer] = useState<DrawerLevel[]>([]);
   const active = status.data?.active ?? ov.data?.active ?? null;
   const { refresh, refreshing } = useRefresh(async () => {
     const [overviewOk, statusOk] = await Promise.all([ov.reload(), status.reload()]);
     return overviewOk && statusOk;
   });
+
+  const openRisk = (r: Risk) =>
+    inspection.show({
+      key: r.id,
+      title: trServer(r.title),
+      description: trServer(r.description),
+      content: (
+        <Stack space="space.150">
+          {r.learnMore ? (
+            <Text as="p" color="color.text.subtle">
+              {trServer(r.learnMore)}
+            </Text>
+          ) : null}
+          {r.partial ? (
+            <SectionMessage appearance="warning" iconLabel={t('message.warning')}>
+              <Text as="p">{t('overview.someRelatedDataWasIncompleteThis')}</Text>
+            </SectionMessage>
+          ) : null}
+          <DividedList>
+            {r.items.map((i) => (
+              <DividedListItem key={i.id}>
+                <Text>
+                  <Text weight="bold">{trServer(i.label)}</Text>
+                  {i.detail ? <Text color="color.text.subtle"> — {trServer(i.detail)}</Text> : null}
+                </Text>
+              </DividedListItem>
+            ))}
+          </DividedList>
+          {r.count > r.items.length ? (
+            <Text as="p" color="color.text.subtle">
+              {t('overview.showingOf', { shown: r.items.length, total: r.count })}
+            </Text>
+          ) : null}
+          {RISK_TARGET[r.id] ? (
+            <Box>
+              <Button onClick={() => go(...RISK_TARGET[r.id])}>
+                {t('overview.openInExplore')}
+              </Button>
+            </Box>
+          ) : null}
+        </Stack>
+      ),
+    });
+
+  // The panel stores rendered content. Refresh it from the current snapshot by ID.
+  const currentRisk = ov.data?.risks?.find(
+    (risk) => risk.id === inspection.current && (risk.count || risk.partial),
+  );
+  useLayoutEffect(() => {
+    if (!inspection.current) return;
+    if (currentRisk) openRisk(currentRisk);
+    else inspection.dismiss();
+  }, [currentRisk, inspection.current]);
 
   const header = (
     <PageHeader
@@ -167,53 +222,6 @@ export function OverviewView() {
       </PageFrame>
     );
   const d = ov.data;
-  const openRisk = (r: Risk) =>
-    setDrawer([
-      {
-        key: r.id,
-        title: trServer(r.title),
-        description: trServer(r.description),
-        content: (
-          <DrawerBody>
-            {r.learnMore ? (
-              <Text as="p" color="color.text.subtle">
-                {trServer(r.learnMore)}
-              </Text>
-            ) : null}
-            {r.partial ? (
-              <SectionMessage appearance="warning" iconLabel={t('message.warning')}>
-                <Text as="p">{t('overview.someRelatedDataWasIncompleteThis')}</Text>
-              </SectionMessage>
-            ) : null}
-            <DividedList>
-              {r.items.map((i) => (
-                <DividedListItem key={i.id}>
-                  <Text>
-                    <Text weight="bold">{trServer(i.label)}</Text>
-                    {i.detail ? (
-                      <Text color="color.text.subtle"> — {trServer(i.detail)}</Text>
-                    ) : null}
-                  </Text>
-                </DividedListItem>
-              ))}
-            </DividedList>
-            {r.count > r.items.length ? (
-              <Text as="p" color="color.text.subtle">
-                {t('overview.showingOf', { shown: r.items.length, total: r.count })}
-              </Text>
-            ) : null}
-            {RISK_TARGET[r.id] ? (
-              <Box>
-                <Button onClick={() => go(...RISK_TARGET[r.id])}>
-                  {t('overview.openInExplore')}
-                </Button>
-              </Box>
-            ) : null}
-          </DrawerBody>
-        ),
-      },
-    ]);
-
   return (
     <PageFrame
       header={header}
@@ -314,47 +322,59 @@ export function OverviewView() {
               description={t('overview.signalsWorthCheckingInTheNext')}
             >
               {d.risks && d.risks.some((r) => r.count || r.partial) ? (
-                <DynamicTable
-                  head={{
-                    cells: [
-                      { key: 'severity', content: t('alerts.severity'), width: 12 },
-                      { key: 'indicator', content: t('overview.indicator') },
-                      { key: 'count', content: t('overview.count'), width: 10 },
-                    ],
-                  }}
-                  rows={d.risks
-                    .filter((r) => r.count || r.partial)
-                    .map((r) => ({
-                      key: r.id,
+                inspection.render(
+                  <DynamicTable
+                    {...inspection.table}
+                    head={{
                       cells: [
-                        {
-                          key: 'severity',
-                          content: (
-                            <Pill tone={SEVERITY_TONE[r.severity]}>
-                              {SEVERITY_LABEL[r.severity]}
-                            </Pill>
-                          ),
-                        },
-                        {
-                          key: 'indicator',
-                          content: (
-                            <>
-                              <LinkButton onClick={() => openRisk(r)}>
-                                {trServer(r.title)}
-                              </LinkButton>
-                              <Text as="p" color="color.text.subtle">
-                                {trServer(r.description)}
-                              </Text>
-                            </>
-                          ),
-                        },
-                        {
-                          key: 'count',
-                          content: r.partial && !r.count ? t('overview.partialCount') : r.count,
-                        },
+                        { key: 'severity', content: t('alerts.severity'), width: 12 },
+                        { key: 'indicator', content: t('overview.indicator') },
+                        { key: 'count', content: t('overview.count'), width: 10 },
                       ],
-                    }))}
-                />
+                    }}
+                    rows={d.risks
+                      .filter((r) => r.count || r.partial)
+                      .map((r) => ({
+                        key: r.id,
+                        isHighlighted: inspection.current === r.id,
+                        cells: [
+                          {
+                            key: 'severity',
+                            content: (
+                              <Pill tone={SEVERITY_TONE[r.severity]}>
+                                {SEVERITY_LABEL[r.severity]}
+                              </Pill>
+                            ),
+                          },
+                          {
+                            key: 'indicator',
+                            content: (
+                              <>
+                                <LinkButton
+                                  entityId={r.id}
+                                  current={inspection.current === r.id}
+                                  onClick={() => openRisk(r)}
+                                >
+                                  {trServer(r.title)}
+                                </LinkButton>
+                                <Text as="p" color="color.text.subtle">
+                                  {trServer(r.description)}
+                                </Text>
+                              </>
+                            ),
+                          },
+                          {
+                            key: 'count',
+                            content: r.partial && !r.count ? t('overview.partialCount') : r.count,
+                          },
+                        ],
+                      }))}
+                  />,
+                  (key) => {
+                    const risk = d.risks?.find((item) => item.id === key);
+                    if (risk) openRisk(risk);
+                  },
+                )
               ) : (
                 <Text as="p" color="color.text.subtle">
                   {t('overview.noRiskIndicatorsInThisSnapshot')}
