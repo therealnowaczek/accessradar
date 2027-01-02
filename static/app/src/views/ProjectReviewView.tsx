@@ -1,7 +1,7 @@
 import { ProgressButton } from '../ProgressButton';
 import { useDecisionQueue } from '../DecisionQueue';
 import EmptyState from '@atlaskit/empty-state';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Inline, Stack, Text } from '@atlaskit/primitives';
 import DynamicTable from '../Table';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
@@ -48,6 +48,25 @@ export function ProjectReviewView() {
   const mine = useCall<MyAssignment>('getMyAssignment');
   const [busy, setBusy] = useState(false);
   const d = mine.data;
+  // Starting or submitting replaces the focused action with a new review state.
+  const action = useRef<HTMLButtonElement | null>(null);
+  const restoreFocus = useRef(false);
+  const actionRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button && action.current && document.activeElement === action.current) {
+      restoreFocus.current = document.hasFocus();
+    }
+    action.current = button;
+  }, []);
+  useLayoutEffect(() => {
+    if (!restoreFocus.current) return;
+    restoreFocus.current = false;
+    if (!document.hasFocus() || document.activeElement !== document.body) return;
+    const heading = document.querySelector<HTMLElement>('h1');
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+  }, [d]);
   const decidable = useMemo(
     () => (d?.items ?? []).filter((i) => i.change !== 'removed'),
     [d?.items],
@@ -75,7 +94,7 @@ export function ProjectReviewView() {
     try {
       await call('submitAssignment', { reviewId: d.assignment.reviewId });
       toast.success(t('projectReview.submitted'), t('projectReviewView.adminWillSign'));
-      mine.reload();
+      await mine.reload();
     } catch (e) {
       toast.error(t('projectReview.couldNotSubmit'), errorText(e));
     } finally {
@@ -88,7 +107,7 @@ export function ProjectReviewView() {
     try {
       await call('startSelfReview');
       toast.success(t('projectReview.selfStarted'));
-      mine.reload();
+      await mine.reload();
     } catch (e) {
       toast.error(t('projectReview.couldNotStart'), errorText(e));
     } finally {
@@ -112,6 +131,7 @@ export function ProjectReviewView() {
       actions={
         d?.assignment && !readOnly ? (
           <ProgressButton
+            ref={actionRef}
             appearance="primary"
             busy={busy}
             isDisabled={pending > 0 || queue.locked}
@@ -190,7 +210,13 @@ export function ProjectReviewView() {
             }
             primaryAction={
               d.canStart ? (
-                <ProgressButton appearance="primary" busy={busy} onClick={() => void startSelf()}>
+                <ProgressButton
+                  ref={actionRef}
+                  appearance="primary"
+                  busy={busy}
+                  isDisabled={mine.loading || !!mine.error}
+                  onClick={() => void startSelf()}
+                >
                   {t('projectReview.startSelf')}
                 </ProgressButton>
               ) : undefined
