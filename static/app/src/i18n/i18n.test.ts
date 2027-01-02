@@ -37,7 +37,7 @@ describe('catalogs', () => {
       const catalog = locale === 'en-US' ? en : (await import(`./locales/${locale}.json`)).default;
       const message = catalog['planGate.snapshotAlerts'];
       expect(message).toMatch(
-        /snapshot|migawk|instant[aá]n|momentopnam|スナップショット|스냅샷|快照/i,
+        /snapshot|migawk|instant[aáâ]n|momentopnam|スナップショット|스냅샷|快照/i,
       );
       expect(message).not.toMatch(
         /real[- ]?time|czasie rzeczywistym|echtzeit|temps réel|tiempo real|tempo real|tempo reale|リアルタイム|실시간|实时|即時/i,
