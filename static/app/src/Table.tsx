@@ -1,3 +1,4 @@
+import { usePagerFocus } from './usePagerFocus';
 import { OptionPicker } from './OptionPicker';
 import { useLayoutEffect, useRef, useState } from 'react';
 import IconButton from '@atlaskit/button/icon/button';
@@ -116,6 +117,7 @@ export default function Table({
       ?.focus();
   }, [compact]);
   const current = activePage ?? Math.max(1, Math.min(page, Math.ceil(total / size)));
+  const rememberPage = usePagerFocus(current);
   const offset = (current - 1) * size;
   useLayoutEffect(() => {
     const el = panel.current;
@@ -288,6 +290,7 @@ export default function Table({
             rowsPerPage={rowsPerPage}
             page={current}
             onSetPage={(next) => {
+              rememberPage(next);
               onPageChange?.();
               setPage(next);
             }}
