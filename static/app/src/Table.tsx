@@ -84,6 +84,7 @@ export default function Table({
   const [order, setOrder] = useState<Order>(defaultSortOrder || 'ASC');
   const [sortKey, setSortKey] = useState(defaultSortKey);
   const [page, setPage] = useState(defaultPage ?? 1);
+  const resizeFocus = useRef<string | undefined>(undefined);
   const focusPage = useRef(false);
   const columns = head?.cells ?? [];
   const minWidth = Math.max(640, columns.length * 112);
@@ -104,6 +105,16 @@ export default function Table({
     onOrderChange?.(ordered);
     if (activePage !== undefined && activePage !== page) setPage(activePage);
   });
+  useLayoutEffect(() => {
+    const key = resizeFocus.current;
+    resizeFocus.current = undefined;
+    if (!key || !panel.current || document.activeElement !== document.body || !document.hasFocus())
+      return;
+    const triggers = panel.current.querySelectorAll<HTMLElement>('[data-ar-entity]');
+    Array.from(triggers)
+      .find((trigger) => trigger.dataset.arEntity === key)
+      ?.focus();
+  }, [compact]);
   const current = activePage ?? Math.max(1, Math.min(page, Math.ceil(total / size)));
   const offset = (current - 1) * size;
   useLayoutEffect(() => {
@@ -118,7 +129,13 @@ export default function Table({
       if (table && el.contains(table)) {
         measuredMinimum.current = el.scrollWidth > width + 1 ? el.scrollWidth : 0;
       }
-      setCompact(width < Math.max(minWidth, measuredMinimum.current));
+      const next = width < Math.max(minWidth, measuredMinimum.current);
+      const focused = document.activeElement;
+      resizeFocus.current =
+        next !== compact && focused && el.contains(focused)
+          ? focused.closest<HTMLElement>('[data-ar-entity]')?.dataset.arEntity
+          : undefined;
+      setCompact(next);
     };
     const observer = new ResizeObserver(update);
     update();
