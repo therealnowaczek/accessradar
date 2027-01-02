@@ -6,6 +6,7 @@ import { t, type MessageKey } from './i18n';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Label } from '@atlaskit/form';
 import EmptyState from '@atlaskit/empty-state';
+import CrossIcon from '@atlaskit/icon/core/cross';
 import IconButton from '@atlaskit/button/icon/button';
 import MoreIcon from '@atlaskit/icon/core/show-more-horizontal';
 import DropdownMenu, { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -278,21 +279,40 @@ export function SnapshotPicker({
 }
 
 export function SearchField({
+  inputRef,
   value,
   onChange,
   label,
 }: {
+  inputRef?: { current: HTMLInputElement | null };
   value: string;
   onChange: (v: string) => void;
   label: string;
 }) {
   const id = useId();
+  const localRef = useRef<HTMLInputElement>(null);
+  const field = inputRef ?? localRef;
   return (
     <FilterControl>
       <Stack space="space.050">
         <Label htmlFor={id}>{label}</Label>
         <Textfield
           id={id}
+          ref={field}
+          elemAfterInput={
+            value ? (
+              <IconButton
+                label={t('table.search.clear')}
+                icon={CrossIcon}
+                appearance="subtle"
+                spacing="compact"
+                onClick={() => {
+                  field.current?.focus();
+                  onChange('');
+                }}
+              />
+            ) : undefined
+          }
           onKeyDown={(event) => {
             if (event.key === 'Escape' && !event.nativeEvent.isComposing && value) {
               event.preventDefault();

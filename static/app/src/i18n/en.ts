@@ -1886,6 +1886,7 @@ export const en = {
   'table.page.previous': 'Previous',
   'table.page.next': 'Next',
   'table.page.range': '{from}-{to} of {total}',
+  'table.search.clear': 'Clear search',
   'table.filter.clear': 'Clear filters',
   'action.inProgress': '{action}, in progress',
   'ui.loading': 'Loading',

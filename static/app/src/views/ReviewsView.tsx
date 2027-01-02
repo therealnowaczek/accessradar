@@ -701,6 +701,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
     Boolean(status.data) && status.data?.edition?.features?.evidencePack === false;
   const [drawer, setDrawer] = useState<DrawerLevel[]>([]);
   const [confirmDialog, confirm] = useConfirm();
+  const searchField = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [decision, setDecision] = useState('');
   const [change, setChange] = useState('');
@@ -763,6 +764,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
 
   const filtered = !!(query.trim() || decision || change);
   const clearFilters = () => {
+    searchField.current?.focus();
     setQuery('');
     setDecision('');
     setChange('');
@@ -1185,6 +1187,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
         >
           <FilterBar>
             <SearchField
+              inputRef={searchField}
               value={query}
               onChange={setQuery}
               label={t('reviews.searchPeopleSpacesPathsNotes')}

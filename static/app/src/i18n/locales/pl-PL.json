@@ -1619,6 +1619,7 @@
   "table.page.previous": "Poprzednia",
   "table.page.next": "Następna",
   "table.page.range": "{from}-{to} z {total}",
+  "table.search.clear": "Wyczyść wyszukiwanie",
   "table.filter.clear": "Wyczyść filtry",
   "action.inProgress": "{action}, w toku",
   "ui.loading": "Ładowanie",

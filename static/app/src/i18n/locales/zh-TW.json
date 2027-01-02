@@ -1619,6 +1619,7 @@
   "table.page.previous": "上一頁",
   "table.page.next": "下一頁",
   "table.page.range": "{from}-{to} / {total}",
+  "table.search.clear": "清除搜尋",
   "table.filter.clear": "清除篩選條件",
   "action.inProgress": "{action}，進行中",
   "ui.loading": "載入中",

@@ -1619,6 +1619,7 @@
   "table.page.previous": "Vorige",
   "table.page.next": "Volgende",
   "table.page.range": "{from}-{to} van {total}",
+  "table.search.clear": "Zoekopdracht wissen",
   "table.filter.clear": "Filters wissen",
   "action.inProgress": "{action}, bezig",
   "ui.loading": "Laden",
