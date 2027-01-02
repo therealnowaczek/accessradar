@@ -1216,11 +1216,14 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
                 {t('reviews.aiSuggest')}
               </ProgressButton>
             ) : null}
-            {filtered && items.length ? (
-              <Button appearance="subtle" onClick={clearFilters}>
-                {t('table.filter.clear')}
-              </Button>
-            ) : null}
+            <Button
+              appearance="subtle"
+              data-ar-reserve-reset={filtered && !items.length ? 'true' : undefined}
+              isDisabled={!filtered || !items.length}
+              onClick={clearFilters}
+            >
+              {t('table.filter.clear')}
+            </Button>
           </FilterBar>
         </Box>
         <DynamicTable

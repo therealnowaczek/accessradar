@@ -557,3 +557,8 @@ label[id$='-toggle-label'] {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* The empty state takes over the reset action without reflowing the filter bar. */
+[data-ar-reserve-reset='true'] {
+  visibility: hidden;
+}
