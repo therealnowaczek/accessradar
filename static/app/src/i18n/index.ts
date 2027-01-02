@@ -67,20 +67,23 @@ const loaders: Record<Exclude<UiLocale, 'en-US'>, () => Promise<{ default: Catal
 
 /**
  * Loads the catalog for the Jira user locale (`context.locale`). Missing or unknown locales, and a
- * failed load, keep English. Call once before the first render.
+ * failed load, keep English. A late browser catalog must never replace a resolved Jira profile.
  */
-export async function loadLocale(raw: string | null | undefined): Promise<UiLocale> {
+export async function loadLocale(
+  raw: string | null | undefined,
+  isCurrent: () => boolean = () => true,
+): Promise<UiLocale> {
   const locale = resolveUiLocale(raw);
   if (locale === 'en-US') {
-    setCatalog(en);
+    if (isCurrent()) setCatalog(en);
     return locale;
   }
   try {
     const mod = await loaders[locale]();
-    setCatalog(mod.default, locale);
+    if (isCurrent()) setCatalog(mod.default, locale);
     return locale;
   } catch {
-    setCatalog(en);
+    if (isCurrent()) setCatalog(en);
     return 'en-US';
   }
 }

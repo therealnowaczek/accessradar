@@ -35,6 +35,7 @@ export type ForgeContext = {
  */
 
 function App() {
+  const [, setStartupLanguage] = useState<string>();
   const [context, setContext] = useState<ForgeContext | null>(null);
   const [error, setError] = useState(false);
   const retryButton = useRef<HTMLButtonElement>(null);
@@ -49,9 +50,13 @@ function App() {
   };
   useEffect(() => {
     let current = true;
-    async function applyLanguage(language: string | undefined) {
-      const locale = await loadLocale(language);
-      if (!current) return;
+    let request = 0;
+    async function applyLanguage(language: string | undefined, startup = false) {
+      const id = ++request;
+      const isCurrent = () => current && id === request;
+      const locale = await loadLocale(language, isCurrent);
+      if (!isCurrent()) return;
+      if (startup) setStartupLanguage(locale);
       document.documentElement.lang = ['pt-BR', 'zh-CN', 'zh-TW'].includes(locale)
         ? locale
         : locale.split('-')[0]!;
@@ -104,6 +109,7 @@ function App() {
         await showError();
       }
     }
+    if (attempt === 0) void applyLanguage(navigator.language, true);
     void readProfile();
     return () => {
       window.clearTimeout(timeout);

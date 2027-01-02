@@ -137,3 +137,12 @@ describe('localized counts', () => {
     }
   });
 });
+
+it('keeps the Jira catalog when a pending browser locale becomes stale', async () => {
+  let current = true;
+  const startup = loadLocale('pl-PL', () => current);
+  current = false;
+  await loadLocale('en_US');
+  await startup;
+  expect(t('skeletons.loading')).toBe(en['skeletons.loading']);
+});
