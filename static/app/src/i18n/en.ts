@@ -337,7 +337,7 @@ export const en = {
   'projectReview.keep': 'Keep',
   'projectReview.keepRemaining': 'Keep remaining',
   'projectReview.reviewWhoHasKeyPermissionsIn':
-    'Review who has key permissions in this space. Decisions stay in AccessRadar until a Jira admin signs.',
+    'Check who has key permissions in this space. Review decisions don’t change permissions in Jira.',
   'projectReview.revoke': 'Marked for removal',
   'projectReview.revokeRemaining': 'Revoke remaining',
   'projectReview.submitReview': 'Submit review',
@@ -1221,7 +1221,7 @@ export const en = {
   'seats.nothingToReview': 'No seat holders to review in this snapshot.',
   'projectReview.startSelf': 'Start a review of this space',
   'projectReview.startSelfDescription':
-    'Review who has access to this space and decide to keep or revoke it. Nothing is changed in Jira.',
+    'Record who should keep access and whose access should be removed.',
   'projectReview.selfStarted': 'Review started',
   'projectReview.couldNotStart': 'Could not start the review',
   'reviews.aiSuggest': 'Suggest review order (AI)',
