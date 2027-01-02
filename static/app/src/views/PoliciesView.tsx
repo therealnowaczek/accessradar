@@ -1,7 +1,6 @@
 import { ProgressIconButton, ProgressButton } from '../ProgressButton';
 import IssueAnchor from '@atlaskit/button/link';
 import { Box } from '@atlaskit/primitives/compiled/box';
-import { RadioGroup } from '@atlaskit/radio';
 import { OptionPicker } from '../OptionPicker';
 import Button from '@atlaskit/button/default/button';
 import EmptyState from '@atlaskit/empty-state';
@@ -980,13 +979,12 @@ function PolicyForm({
           />
         )}
       </FormField>
-      <RadioField label={t('policies.fieldSeverity')}>
-        <RadioGroup
-          options={sevOpts}
-          value={d.severity}
-          onChange={(event) => set('severity', event.currentTarget.value as Severity)}
-        />
-      </RadioField>
+      <RadioField
+        label={t('policies.fieldSeverity')}
+        options={sevOpts}
+        value={d.severity}
+        onChange={(event) => set('severity', event.currentTarget.value as Severity)}
+      />
       {needsSpace &&
         field(
           'spaceKey',

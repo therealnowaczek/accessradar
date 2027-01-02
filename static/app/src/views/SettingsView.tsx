@@ -9,7 +9,6 @@ import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { Inline, Stack, Text } from '@atlaskit/primitives';
 import Button from '@atlaskit/button/default/button';
 import { ErrorMessage } from '@atlaskit/form';
-import { RadioGroup } from '@atlaskit/radio';
 import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import {
@@ -187,19 +186,16 @@ function ScheduleForm({
       onCancel={cancel}
       onSave={() => save({ frequency, hourUtc, weekday })}
     >
-      <RadioField label={t('campaigns.frequency')}>
-        <RadioGroup
-          value={frequency}
-          onChange={(e) => setFrequency(e.target.value as Settings['frequency'])}
-          options={[
-            ...(advanced
-              ? [{ name: 'frequency', value: 'daily', label: t('settings.daily') }]
-              : []),
-            { name: 'frequency', value: 'weekly', label: t('settings.weekly') },
-            { name: 'frequency', value: 'off', label: t('settings.offManualSnapshotsOnly') },
-          ]}
-        />
-      </RadioField>
+      <RadioField
+        label={t('campaigns.frequency')}
+        value={frequency}
+        onChange={(e) => setFrequency(e.target.value as Settings['frequency'])}
+        options={[
+          ...(advanced ? [{ name: 'frequency', value: 'daily', label: t('settings.daily') }] : []),
+          { name: 'frequency', value: 'weekly', label: t('settings.weekly') },
+          { name: 'frequency', value: 'off', label: t('settings.offManualSnapshotsOnly') },
+        ]}
+      />
       {!advanced ? <PlanNote benefit={t('planGate.schedules')} /> : null}
       {frequency !== 'off' ? (
         <>
@@ -347,20 +343,19 @@ function CollectionForm({ v, save, cancel }: { v: SettingsDto; save: Saver; canc
         )
       }
     >
-      <RadioField label={t('settings.groupMembers')}>
-        <RadioGroup
-          value={groupMembers}
-          onChange={(e) => setGroupMembers(e.target.value as Settings['groupMembers'])}
-          options={[
-            {
-              name: 'members',
-              value: 'referenced',
-              label: t('settings.groupsThatGrantAccessRecommendedFewer'),
-            },
-            { name: 'members', value: 'all', label: t('settings.everyGroup') },
-          ]}
-        />
-      </RadioField>
+      <RadioField
+        label={t('settings.groupMembers')}
+        value={groupMembers}
+        onChange={(e) => setGroupMembers(e.target.value as Settings['groupMembers'])}
+        options={[
+          {
+            name: 'members',
+            value: 'referenced',
+            label: t('settings.groupsThatGrantAccessRecommendedFewer'),
+          },
+          { name: 'members', value: 'all', label: t('settings.everyGroup') },
+        ]}
+      />
       <NumberField
         label={t('settings.apiBudgetPerHourRatePoints')}
         value={budget}

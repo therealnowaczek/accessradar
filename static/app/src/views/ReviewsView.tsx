@@ -14,7 +14,6 @@ import Button from '@atlaskit/button/default/button';
 import Checkbox from '@atlaskit/checkbox';
 import DynamicTable from '../Table';
 import ProgressBar from '@atlaskit/progress-bar';
-import { RadioGroup } from '@atlaskit/radio';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import Textarea from '@atlaskit/textarea';
 import Textfield from '@atlaskit/textfield';
@@ -493,28 +492,27 @@ function CreateReview({
           </>
         )}
       </FormField>
-      <RadioField label={t('campaigns.scope')}>
-        <RadioGroup
-          value={scope}
-          onChange={(e) => {
-            setScope(e.target.value as typeof scope);
-            setIds([]);
-          }}
-          options={[
-            {
-              name: 'scope',
-              value: 'site',
-              label: t('reviews.wholeSiteAllSpacesJiraAdmins'),
-            },
-            { name: 'scope', value: 'projects', label: t('campaigns.selectedSpaces') },
-            {
-              name: 'scope',
-              value: 'groups',
-              label: t('reviews.selectedGroupsMembershipReview'),
-            },
-          ]}
-        />
-      </RadioField>
+      <RadioField
+        label={t('campaigns.scope')}
+        value={scope}
+        onChange={(e) => {
+          setScope(e.target.value as typeof scope);
+          setIds([]);
+        }}
+        options={[
+          {
+            name: 'scope',
+            value: 'site',
+            label: t('reviews.wholeSiteAllSpacesJiraAdmins'),
+          },
+          { name: 'scope', value: 'projects', label: t('campaigns.selectedSpaces') },
+          {
+            name: 'scope',
+            value: 'groups',
+            label: t('reviews.selectedGroupsMembershipReview'),
+          },
+        ]}
+      />
       {choices?.error ? (
         <ErrorState
           title={t('reviews.scopeFailed')}
@@ -1236,7 +1234,7 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
               { key: 'access', content: t('groups.access') },
               { key: 'why', content: t('projects.why') },
               { key: 'decision', content: t('reviews.decision'), isSortable: true },
-              { key: 'actions', content: <ActionsHeader /> },
+              ...(!signed ? [{ key: 'actions', content: <ActionsHeader /> }] : []),
             ],
           }}
           rows={items.map((i) => ({
@@ -1248,7 +1246,11 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
                   <Stack as="span" space="space.200">
                     <Inline as="span" alignBlock="center" shouldWrap>
                       {!signed ? queue.checkbox(i) : null}
-                      <SubjectCell subject={i.subject} compact />
+                      <SubjectCell
+                        subject={i.subject}
+                        compact
+                        onSelect={signed && i.change !== 'removed' ? () => openNote(i) : undefined}
+                      />
                     </Inline>
                     {i.change === 'new' ? (
                       <Pill tone="info">{t('reviews.new')}</Pill>
@@ -1328,45 +1330,41 @@ function ReviewDetailView({ id, onBack }: { id: string; onBack: () => void }) {
                     </Stack>
                   ),
               },
-              {
-                key: 'actions',
-                content:
-                  i.change === 'removed' ? null : signed ? (
-                    <Button
-                      appearance="subtle"
-                      aria-label={t('reviews.details') + ' · ' + i.subject.name}
-                      onClick={() => openNote(i)}
-                    >
-                      {t('reviews.details')}
-                    </Button>
-                  ) : (
-                    <RowActions
-                      name={i.subject.name}
-                      items={[
-                        {
-                          label: t('projectReview.keep'),
-                          disabled: queue.locked,
-                          onClick: () => openNote(i, 'keep'),
-                        },
-                        {
-                          label: t('reviews.revoke'),
-                          disabled: queue.locked,
-                          onClick: () => openNote(i, 'revoke'),
-                        },
-                        {
-                          label: t('reviews.exception'),
-                          disabled: queue.locked,
-                          onClick: () => openNote(i, 'exception'),
-                        },
-                        {
-                          label: t('reviews.note'),
-                          disabled: queue.locked,
-                          onClick: () => openNote(i),
-                        },
-                      ]}
-                    />
-                  ),
-              },
+              ...(!signed
+                ? [
+                    {
+                      key: 'actions',
+                      content:
+                        i.change === 'removed' ? null : (
+                          <RowActions
+                            name={i.subject.name}
+                            items={[
+                              {
+                                label: t('projectReview.keep'),
+                                disabled: queue.locked,
+                                onClick: () => openNote(i, 'keep'),
+                              },
+                              {
+                                label: t('reviews.revoke'),
+                                disabled: queue.locked,
+                                onClick: () => openNote(i, 'revoke'),
+                              },
+                              {
+                                label: t('reviews.exception'),
+                                disabled: queue.locked,
+                                onClick: () => openNote(i, 'exception'),
+                              },
+                              {
+                                label: t('reviews.note'),
+                                disabled: queue.locked,
+                                onClick: () => openNote(i),
+                              },
+                            ]}
+                          />
+                        ),
+                    },
+                  ]
+                : []),
             ],
           }))}
           rowsPerPage={50}
@@ -1535,30 +1533,29 @@ function ItemDrawer({
               {item.recheck ? (
                 <Text as="p">{recheckDetail(item.decision, item.recheck.currentPermissions)}</Text>
               ) : null}
-              <RadioField label={t('reviews.decision')}>
-                <RadioGroup
-                  value={value ?? ''}
-                  onChange={(e) => setValue((e.target.value || null) as typeof value)}
-                  options={[
-                    {
-                      name: 'decision',
-                      value: 'keep',
-                      label: t('reviews.keepThisAccessIsStillNeeded'),
-                    },
-                    {
-                      name: 'decision',
-                      value: 'revoke',
-                      label: t('reviews.revokeRemoveThisAccessInJira'),
-                    },
-                    {
-                      name: 'decision',
-                      value: 'exception',
-                      label: t('reviews.exceptionKeepWithJustificationAndExpiry'),
-                    },
-                    { name: 'decision', value: '', label: t('reviews.undecided') },
-                  ]}
-                />
-              </RadioField>
+              <RadioField
+                label={t('reviews.decision')}
+                value={value ?? ''}
+                onChange={(e) => setValue((e.target.value || null) as typeof value)}
+                options={[
+                  {
+                    name: 'decision',
+                    value: 'keep',
+                    label: t('reviews.keepThisAccessIsStillNeeded'),
+                  },
+                  {
+                    name: 'decision',
+                    value: 'revoke',
+                    label: t('reviews.revokeRemoveThisAccessInJira'),
+                  },
+                  {
+                    name: 'decision',
+                    value: 'exception',
+                    label: t('reviews.exceptionKeepWithJustificationAndExpiry'),
+                  },
+                  { name: 'decision', value: '', label: t('reviews.undecided') },
+                ]}
+              />
               <FormField
                 label={
                   <>

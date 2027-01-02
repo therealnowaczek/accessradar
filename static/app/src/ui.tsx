@@ -1,3 +1,4 @@
+import { RadioGroup } from '@atlaskit/radio';
 import { useNavigationResizeFocus } from './useNavigationResizeFocus';
 import { ProgressButton } from './ProgressButton';
 import { OptionPicker } from './OptionPicker';
@@ -22,6 +23,7 @@ import {
   type KeyboardEvent,
   type FocusEvent,
   type ReactElement,
+  type ComponentProps,
   type ReactNode,
 } from 'react';
 import Button from '@atlaskit/button/default/button';
@@ -824,18 +826,20 @@ export function ToggleField({
   );
 }
 
-/** Group heading for a RadioGroup: ADS Text styled like a field label, which names the group. */
-export function RadioField({ label, children }: { label: string; children: ReactNode }) {
+export function RadioField({
+  label,
+  ...props
+}: { label: string } & Pick<ComponentProps<typeof RadioGroup>, 'options' | 'value' | 'onChange'>) {
   const id = useId();
   return (
-    <Box role="group" aria-labelledby={id}>
-      <Stack space="space.050">
-        <Text id={id} as="span" size="small" weight="bold" color="color.text.subtle">
+    <Stack space="space.050">
+      <Box as="span" id={id}>
+        <Text as="span" size="small" weight="bold" color="color.text.subtle">
           {label}
         </Text>
-        {children}
-      </Stack>
-    </Box>
+      </Box>
+      <RadioGroup {...props} labelId={id} />
+    </Stack>
   );
 }
 

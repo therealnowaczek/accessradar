@@ -123,7 +123,11 @@ export function OptionPicker<T extends Choice>({
         {active && (
           <Modal width="small" autoFocus={searchRef} onClose={close}>
             <ModalHeader hasCloseButton closeButtonLabel={t('adminNav.close')}>
-              <ModalTitle isMultiline>{label}</ModalTitle>
+              <ModalTitle isMultiline>
+                <Box as="span" id={panelId + '-label'}>
+                  {label}
+                </Box>
+              </ModalTitle>
             </ModalHeader>
             <ModalBody>
               <Box ref={setPanel}>
@@ -163,6 +167,7 @@ export function OptionPicker<T extends Choice>({
                   </Box>
                   <Box data-ar-picker-list="">
                     <RadioGroup
+                      labelId={panelId + '-label'}
                       name={panelId}
                       options={matches.map((item) => ({
                         name: panelId,

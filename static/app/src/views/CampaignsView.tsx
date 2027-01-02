@@ -8,7 +8,6 @@ import { useMemo, useRef, useState } from 'react';
 import { Box, Stack, Text } from '@atlaskit/primitives';
 import Button from '@atlaskit/button/default/button';
 import DynamicTable from '../Table';
-import { RadioGroup } from '@atlaskit/radio';
 import Textfield from '@atlaskit/textfield';
 import ProgressBar from '@atlaskit/progress-bar';
 import SectionMessage from '@atlaskit/section-message';
@@ -629,16 +628,15 @@ function CampaignForm({
                 </>
               )}
             </FormField>
-            <RadioField label={t('campaigns.scope')}>
-              <RadioGroup
-                options={SCOPE_RADIOS}
-                value={d.scopeType}
-                onChange={(e) => {
-                  setVisitedScope(false);
-                  set('scopeType', e.currentTarget.value as Draft['scopeType']);
-                }}
-              />
-            </RadioField>
+            <RadioField
+              label={t('campaigns.scope')}
+              options={SCOPE_RADIOS}
+              value={d.scopeType}
+              onChange={(e) => {
+                setVisitedScope(false);
+                set('scopeType', e.currentTarget.value as Draft['scopeType']);
+              }}
+            />
             {d.scopeType !== 'site' ? (
               <FormField
                 label={
@@ -747,13 +745,12 @@ function CampaignForm({
                 </>
               )}
             </FormField>
-            <RadioField label={t('campaigns.assignTo')}>
-              <RadioGroup
-                options={DELEGATE_RADIOS}
-                value={d.delegateRule}
-                onChange={(e) => set('delegateRule', e.currentTarget.value)}
-              />
-            </RadioField>
+            <RadioField
+              label={t('campaigns.assignTo')}
+              options={DELEGATE_RADIOS}
+              value={d.delegateRule}
+              onChange={(e) => set('delegateRule', e.currentTarget.value)}
+            />
             <FormField
               label={
                 <>

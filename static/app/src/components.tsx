@@ -6,7 +6,9 @@ import { t, type MessageKey } from './i18n';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Label } from '@atlaskit/form';
 import EmptyState from '@atlaskit/empty-state';
-import Spinner from '@atlaskit/spinner';
+import IconButton from '@atlaskit/button/icon/button';
+import MoreIcon from '@atlaskit/icon/core/show-more-horizontal';
+import DropdownMenu, { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import Avatar from '@atlaskit/avatar';
 import Button from '@atlaskit/button/default/button';
 import { Code } from '@atlaskit/code';
@@ -499,25 +501,38 @@ export function RowActions({ name, items }: { name: string; items: RowAction[] }
       setPending(null);
     }
   }
+  if (!items.length) return null;
+  const label = t('reviewsView.moreActionsFor', { name });
   return (
-    <Inline as="span" shouldWrap alignBlock="center" space="space.050">
-      {items.map((item, index) => (
-        <Button
-          key={item.label}
+    <DropdownMenu
+      placement="bottom-end"
+      shouldRenderToParent
+      trigger={({ triggerRef, ...props }) => (
+        <IconButton
+          {...props}
+          ref={triggerRef}
+          appearance="subtle"
           spacing="compact"
-          aria-label={item.label + ' · ' + name}
-          isDisabled={item.disabled || (pending !== null && pending !== index)}
-          aria-disabled={item.disabled || pending !== null}
-          aria-busy={pending === index}
-          onClick={() => void run(item, index)}
-        >
-          {item.label}
-        </Button>
-      ))}
-      {pending !== null && items[pending] ? (
-        <Spinner size="small" label={items[pending].label} />
-      ) : null}
-    </Inline>
+          label={label}
+          icon={MoreIcon}
+          isLoading={pending !== null}
+          isDisabled={pending !== null || items.every((item) => item.disabled)}
+          aria-busy={pending !== null}
+        />
+      )}
+    >
+      <DropdownItemGroup>
+        {items.map((item, index) => (
+          <DropdownItem
+            key={item.label}
+            isDisabled={item.disabled || pending !== null}
+            onClick={() => void run(item, index)}
+          >
+            {item.label}
+          </DropdownItem>
+        ))}
+      </DropdownItemGroup>
+    </DropdownMenu>
   );
 }
 
