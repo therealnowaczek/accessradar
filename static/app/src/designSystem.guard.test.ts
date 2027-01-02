@@ -590,6 +590,18 @@ describe('design system guard (Radrly layout standard)', () => {
     expect(source).toContain("aria-label={t('settings.edit') + ' · ' + title}");
   });
 
+  it('keeps the row menu keyboard exit when rendering outside the narrow action cell', () => {
+    const source = readFileSync(join(ROOT, 'components.tsx'), 'utf8');
+    const menu = source.slice(
+      source.indexOf('export function RowActions'),
+      source.indexOf('</DropdownMenu>', source.indexOf('export function RowActions')),
+    );
+    expect(menu).toContain('isOpen={open}');
+    expect(menu).toContain("event.key === 'Tab'");
+    expect(menu).toContain('setOpen(false)');
+    expect(menu).not.toMatch(/\b(shouldFitContainer|shouldRenderToParent)\b/);
+  });
+
   it('scans the UI sources', () => {
     expect(sources.length).toBeGreaterThan(10);
   });

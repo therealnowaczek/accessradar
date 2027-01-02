@@ -513,6 +513,7 @@ export function RowActions({
   items: RowAction[];
   onOpen?: (trigger: HTMLElement) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const lock = useRef(false);
   const [pending, setPending] = useState<number | null>(null);
   async function run(item: RowAction, index: number) {
@@ -532,38 +533,54 @@ export function RowActions({
   if (!items.length) return null;
   const label = t('reviewsView.moreActionsFor', { name });
   return (
-    <DropdownMenu
-      onOpenChange={({ isOpen, event }) => {
-        if (isOpen && event?.currentTarget instanceof HTMLElement) onOpen?.(event.currentTarget);
+    <div
+      onKeyDownCapture={(event) => {
+        // A portal is outside the row’s tab order. Close it before focus leaves the menu.
+        if (
+          event.key === 'Tab' &&
+          event.target instanceof Element &&
+          event.target.closest('[role="menu"]')
+        ) {
+          event.preventDefault();
+          setOpen(false);
+        }
       }}
-      placement="bottom-end"
-      shouldRenderToParent
-      trigger={({ triggerRef, ...props }) => (
-        <IconButton
-          {...props}
-          ref={triggerRef}
-          appearance="subtle"
-          spacing="compact"
-          label={label}
-          icon={MoreIcon}
-          isLoading={pending !== null}
-          isDisabled={pending !== null || items.every((item) => item.disabled)}
-          aria-busy={pending !== null}
-        />
-      )}
     >
-      <DropdownItemGroup>
-        {items.map((item, index) => (
-          <DropdownItem
-            key={item.label}
-            isDisabled={item.disabled || pending !== null}
-            onClick={() => void run(item, index)}
-          >
-            {item.label}
-          </DropdownItem>
-        ))}
-      </DropdownItemGroup>
-    </DropdownMenu>
+      {/* eslint-disable-next-line @atlaskit/design-system/use-should-render-to-parent -- DropdownMenu 21 deprecates this prop. Controlled Tab dismissal above preserves trigger focus without shrinking the popup to icon width. */}
+      <DropdownMenu
+        onOpenChange={({ isOpen, event }) => {
+          setOpen(isOpen);
+          if (isOpen && event?.currentTarget instanceof HTMLElement) onOpen?.(event.currentTarget);
+        }}
+        placement="bottom-end"
+        isOpen={open}
+        trigger={({ triggerRef, ...props }) => (
+          <IconButton
+            {...props}
+            ref={triggerRef}
+            appearance="subtle"
+            spacing="compact"
+            label={label}
+            icon={MoreIcon}
+            isLoading={pending !== null}
+            isDisabled={pending !== null || items.every((item) => item.disabled)}
+            aria-busy={pending !== null}
+          />
+        )}
+      >
+        <DropdownItemGroup>
+          {items.map((item, index) => (
+            <DropdownItem
+              key={item.label}
+              isDisabled={item.disabled || pending !== null}
+              onClick={() => void run(item, index)}
+            >
+              {item.label}
+            </DropdownItem>
+          ))}
+        </DropdownItemGroup>
+      </DropdownMenu>
+    </div>
   );
 }
 
