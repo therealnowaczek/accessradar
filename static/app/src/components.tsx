@@ -536,11 +536,7 @@ export function RowActions({
     <div
       onKeyDownCapture={(event) => {
         // A portal is outside the row’s tab order. Close it before focus leaves the menu.
-        if (
-          event.key === 'Tab' &&
-          event.target instanceof Element &&
-          event.target.closest('[role="menu"]')
-        ) {
+        if (open && event.key === 'Tab') {
           event.preventDefault();
           setOpen(false);
         }
